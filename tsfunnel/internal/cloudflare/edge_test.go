@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"strings"
 	"sync"
 	"testing"
@@ -410,6 +411,66 @@ func TestNetworkChange(t *testing.T) {
 	e.until("no offline state", ready)
 	if len(e.states) != 1 {
 		t.Errorf("states %+v", e.states)
+	}
+}
+
+func TestCheckRoutes(t *testing.T) {
+	e := startEdge(t, "", oneHost, http.NotFoundHandler(), nil)
+	e.until("both connections", func([]State, []string) bool { return e.dials == tunnelConns })
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		e.tun.mu.Lock()
+		n := e.tun.connectedLocked()
+		e.tun.mu.Unlock()
+		if n == tunnelConns {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the connections did not register")
+		}
+	}
+	from := func(ip string) {
+		e.tun.mu.Lock()
+		defer e.tun.mu.Unlock()
+		e.tun.source = func(netip.Addr) netip.Addr {
+			a, _ := netip.ParseAddr(ip)
+			return a
+		}
+	}
+	check := func(what string, want int) {
+		t.Helper()
+		if n := e.tun.CheckRoutes(); n != want {
+			t.Fatalf("%s dropped %d connections, want %d", what, n, want)
+		}
+	}
+	from("127.0.0.1")
+	check("the same network", 0)
+	from("")
+	check("a moment without a route", 0)
+	from("127.0.0.1")
+	check("the route coming back", 0)
+	from("192.0.2.1")
+	check("the first check on another network", 0)
+	check("the second one", tunnelConns)
+	e.until("new connections", func([]State, []string) bool { return e.dials == 2*tunnelConns })
+}
+
+func TestSameNetwork(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		want bool
+	}{
+		{"192.0.2.1", "192.0.2.1", true},
+		{"192.0.2.1", "192.0.2.2", false},
+		{"2001:db8:0:1::1", "2001:db8:0:1::2", true},
+		{"2001:db8:0:1::1", "2001:db8:0:2::1", false},
+		{"2001:db8:0:1::1", "192.0.2.1", false},
+	} {
+		if got := sameNetwork(netip.MustParseAddr(c.a), netip.MustParseAddr(c.b)); got != c.want {
+			t.Errorf("sameNetwork(%s, %s) = %v", c.a, c.b, got)
+		}
+	}
+	if got := sourceAddr(netip.MustParseAddr("127.0.0.1")); got != netip.MustParseAddr("127.0.0.1") {
+		t.Errorf("sourceAddr(loopback) = %v", got)
 	}
 }
 

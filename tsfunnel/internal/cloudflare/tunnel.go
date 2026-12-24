@@ -49,6 +49,9 @@ const (
 
 	edgeDialTimeout     = 15 * time.Second
 	edgeRegisterTimeout = 15 * time.Second
+	// A network without IPv6 may swallow the attempt instead of refusing it.
+	// The next attempt takes an address of the other family.
+	edgeConnectTimeout = 5 * time.Second
 	// An idle connection is checked this often, so that one the network
 	// dropped silently is replaced.
 	edgeIdleCheck   = 60 * time.Second
@@ -179,9 +182,10 @@ type Tunnel struct {
 	log       zerolog.Logger
 	observer  *connection.Observer
 
-	// Tests replace these two; everything else runs as on the phone.
+	// Tests replace these; everything else runs as on the phone.
 	dial     func(ctx context.Context, slot int, avoid bool) (*edgeConn, error)
 	register func(context.Context, io.ReadWriteCloser, time.Duration) tunnelrpc.RegistrationClient
+	source   func(remote netip.Addr) netip.Addr
 
 	edgeMu sync.Mutex
 	edge   *edgediscovery.Edge
@@ -207,6 +211,8 @@ type Tunnel struct {
 // liveConn is a connection that is being served.
 type liveConn struct {
 	local      netip.Addr
+	remote     netip.Addr
+	strayed    bool // CheckRoutes found it on another network once
 	cancel     context.CancelFunc
 	registered bool
 }
@@ -249,6 +255,7 @@ func New(o Options) (*Tunnel, error) {
 	}
 	t.observer = connection.NewObserver(&t.log)
 	t.dial = t.dialEdge
+	t.source = sourceAddr
 	return t, nil
 }
 
@@ -358,6 +365,60 @@ func (t *Tunnel) NetworkChanged(all bool, removed []netip.Addr) (dropped int) {
 	return dropped
 }
 
+// CheckRoutes replaces the connections that are on a network the phone no
+// longer uses, and has to be called every few seconds. While a VPN is on, it
+// stays the default network when the phone moves between Wi-Fi and mobile
+// data, and the old address may remain for a while: NetworkChanged then has
+// nothing to go by, and the edge sends requests to a connection that is stuck.
+//
+// A connection has to fail two checks, since there may be no route for a
+// moment while Android switches.
+func (t *Tunnel) CheckRoutes() (dropped int) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for _, c := range t.conns {
+		if c == nil || !c.local.IsValid() || !c.remote.IsValid() {
+			continue
+		}
+		if sameNetwork(c.local, t.source(c.remote)) {
+			c.strayed = false
+		} else if c.strayed {
+			c.cancel()
+			dropped++
+		} else {
+			c.strayed = true
+		}
+	}
+	if dropped > 0 {
+		t.wakeLocked()
+	}
+	return dropped
+}
+
+// sourceAddr is the address a new connection to remote would come from, or
+// the zero Addr without a route. Connecting a UDP socket sends nothing.
+func sourceAddr(remote netip.Addr) netip.Addr {
+	conn, err := net.DialUDP("udp", nil, net.UDPAddrFromAddrPort(netip.AddrPortFrom(remote, 7844)))
+	if err != nil {
+		return netip.Addr{}
+	}
+	defer conn.Close()
+	return conn.LocalAddr().(*net.UDPAddr).AddrPort().Addr().Unmap()
+}
+
+// sameNetwork tells a move to another network from a new temporary IPv6
+// address on the same one, which leaves connections alone.
+func sameNetwork(a, b netip.Addr) bool {
+	if a == b {
+		return true
+	}
+	if !a.Is6() || !b.Is6() {
+		return false
+	}
+	p, err := a.Prefix(64)
+	return err == nil && p.Contains(b)
+}
+
 // dialEdge connects to the edge. With avoid set the last address of this slot
 // did not work, and another one is taken.
 func (t *Tunnel) dialEdge(ctx context.Context, slot int, avoid bool) (*edgeConn, error) {
@@ -373,7 +434,7 @@ func (t *Tunnel) dialEdge(ctx context.Context, slot int, avoid bool) (*edgeConn,
 	defer cancel()
 	// The HTTP/2 pings notice a dead connection; TCP keep-alives on top of
 	// them would only wake the radio more often.
-	raw, err := (&net.Dialer{KeepAlive: -1}).DialContext(ctx, "tcp", addr.TCP.String())
+	raw, err := (&net.Dialer{KeepAlive: -1, Timeout: edgeConnectTimeout}).DialContext(ctx, "tcp", addr.TCP.String())
 	if err != nil {
 		return nil, err
 	}
@@ -454,6 +515,9 @@ func (t *Tunnel) serveOnce(ctx context.Context, slot int, avoid bool) (code stri
 	live := &liveConn{cancel: cancel}
 	if ap, err := netip.ParseAddrPort(conn.LocalAddr().String()); err == nil {
 		live.local = ap.Addr().Unmap()
+	}
+	if ip, ok := netip.AddrFromSlice(conn.ip); ok {
+		live.remote = ip.Unmap()
 	}
 	t.mu.Lock()
 	t.conns[slot] = live

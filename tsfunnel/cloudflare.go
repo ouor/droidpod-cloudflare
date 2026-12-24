@@ -130,15 +130,26 @@ func (a *App) announceCloudflare(wd *tsWatchdog) func(cloudflare.State) {
 	}
 }
 
+// routeCheckInterval is how often the connections are compared with the
+// network in use. A check is one system call each, and nothing is sent.
+const routeCheckInterval = 5 * time.Second
+
 // followNetwork replaces the connections that did not survive a change of the
 // phone's network. Android also reports changes that leave them alone, and
 // those must not interrupt a request.
 func (a *App) followNetwork(ctx context.Context, t *cloudflare.Tunnel) {
 	iface, addrs := phoneNetwork()
+	routes := time.NewTicker(routeCheckInterval)
+	defer routes.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
+		case <-routes.C:
+			if n := t.CheckRoutes(); n > 0 {
+				log.Printf("[Tunnel] the phone uses another network; replacing %d connection(s)", n)
+			}
+			continue
 		case <-a.net.certWakeCh(): // signaled for every change, never dropped
 		}
 		nextIface, next := phoneNetwork()
