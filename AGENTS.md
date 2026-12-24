@@ -2,7 +2,7 @@
 
 ## This fork: Cloudflare Tunnel
 - The phone is reached through a Cloudflare Tunnel; the `tsnet` code is upstream's and never starts. Read [docs/cloudflare.md](docs/cloudflare.md) first.
-- Upstream releases are merged in. Put the fork's code in its own files and touch an upstream file only with a one-line hook listed there and in `scripts/check-cloudflare.py`. Never edit upstream's `strings.xml`; use `android-app/cloudflare/overrides`.
+- Upstream releases are merged in, as [docs/upstream-updates.md](docs/upstream-updates.md) says. Put the fork's code in its own files and touch an upstream file only with a one-line hook listed in `docs/cloudflare.md` and `scripts/check-cloudflare.py`. Never edit upstream's `strings.xml`; use `android-app/cloudflare/overrides`.
 - The tunnel token gets the treatment of the webhook secret: never logged, never in an event or an MCP answer.
 
 ## Overview

@@ -64,7 +64,9 @@ code there. The manifest, the resource table and `BridgeService.PACKAGE` must th
 deletes the APK if the certificate is not the one in `signing/release.crt`. Plain `build.sh` still signs
 with a local debug key.
 
-## Merging an upstream release
+## Where the fork touches upstream
+
+How to merge a release: [Update to a new upstream release](upstream-updates.md).
 
 The fork's code is in files upstream does not have:
 
@@ -75,7 +77,9 @@ The fork's code is in files upstream does not have:
 | `android-app/src/me/hyunseob/droidpod/Cloudflare*.java` | settings, events, the settings card |
 | `android-app/test-robolectric/…/CloudflareScreenTest.java` | tests the settings card |
 | `android-app/cloudflare/` | the fork's texts (`res`), those that replace upstream's (`overrides`), and a test |
-| `scripts/check-cloudflare.py`, `docs/cloudflare.md` | |
+| `scripts/check-cloudflare.py` | checks the hooks and the texts |
+| `docs/cloudflare.md`, `docs/upstream-updates.md` | this page and the update guide |
+| `scripts/windows.sh` | builds and tests on Windows |
 | `signing/`, `scripts/build-signed.sh` | the owner's certificate and the signed build |
 
 These are the only places where it touches upstream's files:
@@ -95,20 +99,6 @@ These are the only places where it touches upstream's files:
 | `build.sh`, `test-robolectric.sh` | compile those texts and pass them to `aapt2 link` |
 | `README.md`, `AGENTS.md`, `ci.yml` | a pointer to this page, and one step |
 
-To merge:
-
-1. `git remote add upstream https://github.com/HyunSeob/droidpod` (once), then
-   `git fetch upstream --tags` and `git merge vX.Y.Z`.
-2. For a conflict in `go.mod` or `go.sum`, take upstream's side, then run
-   `go get github.com/cloudflare/cloudflared@73fc76dfd2d2`, add the `replace` for `quic-go` again and run
-   `go mod tidy`.
-3. Run `python3 scripts/check-cloudflare.py -v`. It fails if a hook or a replaced text is gone, and lists
-   upstream texts that name Tailscale.
-4. Run the tests of `AGENTS.md` and `./android-app/cloudflare/test.sh`.
-
 `test-robolectric.sh` leaves the replacements out. Upstream's screen tests thus see upstream's texts and
 Network card, and their recordings in `golden/` stay as upstream made them. The tunnel's own card
 is tested by `CloudflareScreenTest`.
-
-The app still looks for new upstream releases. It cannot install them, since the signature differs; the
-notice tells you that there is something to merge.
