@@ -22,3 +22,6 @@ tsfunnel/tsfunnel
 # Impeccable
 .impeccable/
 
+
+signing/release.p12
+signing/keystore.properties

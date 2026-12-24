@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Replace upstream's texts of the same name (build.sh lays them over ../../res). -->
+<resources>
+    <string name="setup_step_tailscale_initial">Connect Cloudflare Tunnel</string>
+    <string name="setup_tailnet_switch_hint">Enter your Cloudflare Tunnel token in Settings →</string>
+    <string name="ts_step_title_funnel">Cloudflare Tunnel</string>
+    <string name="ts_step_sub_connected">Connected to Cloudflare</string>
+    <string name="ts_step_sub_opening_funnel">Opening Cloudflare Tunnel…</string>
+    <string name="ts_step_sub_connecting">Connecting to Cloudflare…</string>
+    <string name="mode_public_funnel">Cloudflare Tunnel</string>
+    <string name="banner_reconnecting_detail">Cloudflare Tunnel connection interrupted. Reconnecting automatically.</string>
+    <string name="banner_start_error_title">Cloudflare Tunnel is not connected</string>
+    <string name="banner_connecting_title">Connecting to Cloudflare…</string>
+    <string name="mcp_url_placeholder">Appears once the tunnel is connected</string>
+    <string name="settings_webhook_desc">Pushes each new notification as JSON to a public endpoint.</string>
+    <string name="settings_footer">DroidPod v%1$s · OAuth 2.0 (PKCE S256) · Cloudflare Tunnel</string>
+    <string name="channel_alerts_desc">Connectivity and battery restriction warnings</string>
+    <string name="status_starting_hostname">Starting Cloudflare Tunnel…</string>
+    <string name="status_ts_stopped">Tunnel process stopped (%1$d). Restarting…</string>
+    <string name="status_joined_funnel">Public address found. Opening the tunnel…</string>
+    <string name="status_serving_funnel">Serving MCP over Cloudflare Tunnel.</string>
+    <string name="status_ts_reconnecting">Cloudflare Tunnel connection interrupted. Reconnecting…</string>
+    <string name="diag_check">Check public address</string>
+    <string name="diag_ts_error">Tunnel error</string>
+    <string name="diag_joined">Public address found</string>
+    <string name="diag_ts_offline">Tunnel offline</string>
+    <string name="diag_ts_online">Tunnel online</string>
+    <string name="update_not_official">This Cloudflare Tunnel build cannot install the original DroidPod release. Merge that version into this fork and build it again.</string>
+</resources>

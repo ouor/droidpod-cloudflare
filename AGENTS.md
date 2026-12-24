@@ -1,5 +1,10 @@
 # DroidPod — Project Instructions
 
+## This fork: Cloudflare Tunnel
+- The phone is reached through a Cloudflare Tunnel; the `tsnet` code is upstream's and never starts. Read [docs/cloudflare.md](docs/cloudflare.md) first.
+- Upstream releases are merged in. Put the fork's code in its own files and touch an upstream file only with a one-line hook listed there and in `scripts/check-cloudflare.py`. Never edit upstream's `strings.xml`; use `android-app/cloudflare/overrides`.
+- The tunnel token gets the treatment of the webhook secret: never logged, never in an event or an MCP answer.
+
 ## Overview
 - **Goal:** Android phone as a 100% standalone Remote MCP server (`me.hyunseob.droidpod`) with embedded Tailscale `tsnet` (Public Funnel or Tailnet-only) + OAuth 2.0 (PKCE S256/DCR) + Accessibility tree + Notification/RemoteInput bridge + outbound notification webhook.
 - **No PC / No Cloud Relay / No Root / No Shizuku:** Everything runs inside one Android APK (`android-app/` + `tsfunnel/`).

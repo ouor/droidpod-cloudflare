@@ -136,6 +136,8 @@ chmod 755 "$BUILD/native/lib/$TARGET_ABI/libtsfunnel.so"
 
 echo "[1/6] aapt2 compile..."
 "$BT/aapt2" compile --dir "$DIR/res" -o "$BUILD/res.zip"
+"$BT/aapt2" compile --dir "$DIR/cloudflare/res" -o "$BUILD/cloudflare-res.zip"
+"$BT/aapt2" compile --dir "$DIR/cloudflare/overrides" -o "$BUILD/cloudflare-overrides.zip"
 
 echo "[2/6] aapt2 link..."
 "$BT/aapt2" link \
@@ -143,6 +145,8 @@ echo "[2/6] aapt2 link..."
   -I "$ANDROID_JAR" \
   --manifest "$DIR/AndroidManifest.xml" \
   --java "$BUILD/gen" \
+  --auto-add-overlay -R "$BUILD/cloudflare-res.zip" -R "$BUILD/cloudflare-overrides.zip" \
+  --rename-manifest-package com.ouor.droidpod --rename-resources-package com.ouor.droidpod \
   "$BUILD/res.zip"
 
 echo "[3/6] javac..."

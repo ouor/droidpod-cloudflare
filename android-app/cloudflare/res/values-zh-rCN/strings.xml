@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The fork's own texts. -->
+<resources>
+    <string name="cf_card_desc">在 Cloudflare 控制台中创建隧道，并为其添加公开主机名。在那里填写的服务地址不会被使用。</string>
+    <string name="cf_token_label">隧道令牌</string>
+    <string name="cf_token_hint">粘贴令牌或安装命令</string>
+    <string name="cf_token_hint_saved">已保存。粘贴新令牌可替换</string>
+    <string name="cf_hostname_label">公开主机名</string>
+    <string name="cf_hostname_desc">如果隧道只有一个主机名，可留空。</string>
+    <string name="cf_privacy_note">Cloudflare 会在其边缘节点解密流量，因此从技术上可以看到客户端收发的所有内容，包括屏幕和配对码。</string>
+    <string name="cf_toast_token_invalid">这不是 Cloudflare Tunnel 令牌。</string>
+    <string name="cf_toast_hostname_invalid">请输入完整的主机名，例如 phone.example.com。</string>
+    <string name="cf_toast_saved">已保存，正在重启隧道…</string>
+    <string name="cf_error_token_missing">请在设置中输入隧道令牌。</string>
+    <string name="cf_error_token_invalid">已保存的隧道令牌已损坏。请在设置中重新粘贴。</string>
+    <string name="cf_error_token_rejected">Cloudflare 拒绝了隧道令牌。请从控制台复制当前的令牌。</string>
+    <string name="cf_error_tunnel_not_found">此隧道已不存在。请在 Cloudflare 控制台中新建隧道并粘贴其令牌。</string>
+    <string name="cf_error_connection_limit">Cloudflare 正在限制此隧道的连接。DroidPod 将在几分钟后重试。</string>
+    <string name="cf_error_register_failed">Cloudflare 未接受连接，正在重试…</string>
+    <string name="cf_error_dns_failed">无法查询 Cloudflare 服务器地址。请检查网络或私人 DNS。</string>
+    <string name="cf_error_edge_unreachable">无法连接 Cloudflare。此网络可能屏蔽了 7844 端口。</string>
+    <string name="cf_error_hostname_missing">隧道没有公开主机名。请在 Cloudflare 控制台中添加。</string>
+    <string name="cf_error_hostname_ambiguous">隧道有多个主机名。请在设置中输入此手机使用的主机名。</string>
+    <string name="cf_error_hostname_not_routed">设置中的主机名不属于此隧道。请更正，或在 Cloudflare 控制台中添加。</string>
+</resources>

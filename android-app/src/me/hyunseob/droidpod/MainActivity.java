@@ -837,6 +837,7 @@ public class MainActivity extends Activity {
         resetTailscale.setOnClickListener(v -> confirmResetTailscale());
         netCard.addView(settingRow(getString(R.string.settings_reset_tailscale_title), resetDesc, resetTailscale),
                 topMargin(14));
+        CloudflareUi.install(this, netCard);
         container.addView(netCard);
 
         LinearLayout displayCard = card();
@@ -1024,7 +1025,7 @@ public class MainActivity extends Activity {
     // ---- State Sync -------------------------------------------------------
 
     private void updateUi() {
-        MainUi ui = MainUi.of(readUiInputs());
+        MainUi ui = CloudflareUi.adjust(this, MainUi.of(readUiInputs()));
         if (ui.markSetupCompleted) {
             getSharedPreferences(Prefs.PREFS, MODE_PRIVATE).edit()
                     .putBoolean(Prefs.KEY_SETUP_COMPLETED, true).apply();

@@ -103,11 +103,13 @@ fi
 # ---- The app, as build.sh compiles it ---------------------------------------------
 echo "[2/4] aapt2 + javac (app)..."
 "$AAPT2" compile --dir "$DIR/res" -o "$OUT/res.zip"
+"$AAPT2" compile --dir "$DIR/cloudflare/res" -o "$OUT/cloudflare-res.zip"
 "$AAPT2" link \
   -o "$OUT/resources.ap_" \
   -I "$ANDROID_JAR" \
   --manifest "$DIR/AndroidManifest.xml" \
   --java "$OUT/gen" \
+  --auto-add-overlay -R "$OUT/cloudflare-res.zip" \
   "$OUT/res.zip"
 find "$DIR/src" "$OUT/gen" -name "*.java" > "$OUT/sources.txt"
 javac -encoding UTF-8 -source 11 -target 11 -Xlint:-options \

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The fork's own texts. -->
+<resources>
+    <string name="cf_card_desc">En el panel de Cloudflare, crea un túnel y añádele un nombre de host público. La dirección del servicio que pongas allí no se usa.</string>
+    <string name="cf_token_label">Token del túnel</string>
+    <string name="cf_token_hint">Pega el token o el comando</string>
+    <string name="cf_token_hint_saved">Guardado. Pega otro para cambiarlo</string>
+    <string name="cf_hostname_label">Nombre de host público</string>
+    <string name="cf_hostname_desc">Déjalo vacío si el túnel tiene un solo nombre de host.</string>
+    <string name="cf_privacy_note">Cloudflare descifra el tráfico en su red, así que técnicamente puede ver todo lo que los clientes envían y reciben, incluidas las pantallas y el código de emparejamiento.</string>
+    <string name="cf_toast_token_invalid">Eso no es un token de Cloudflare Tunnel.</string>
+    <string name="cf_toast_hostname_invalid">Introduce un nombre de host completo, como phone.example.com.</string>
+    <string name="cf_toast_saved">Guardado. Reiniciando el túnel…</string>
+    <string name="cf_error_token_missing">Introduce el token del túnel en Ajustes.</string>
+    <string name="cf_error_token_invalid">El token guardado está dañado. Pégalo de nuevo en Ajustes.</string>
+    <string name="cf_error_token_rejected">Cloudflare rechazó el token del túnel. Copia el actual desde el panel.</string>
+    <string name="cf_error_tunnel_not_found">Este túnel ya no existe. Crea uno en el panel de Cloudflare y pega su token.</string>
+    <string name="cf_error_connection_limit">Cloudflare está limitando las conexiones de este túnel. DroidPod lo intentará de nuevo en unos minutos.</string>
+    <string name="cf_error_register_failed">Cloudflare no aceptó la conexión. Reintentando…</string>
+    <string name="cf_error_dns_failed">No se pudieron encontrar los servidores de Cloudflare. Revisa la red o el DNS privado.</string>
+    <string name="cf_error_edge_unreachable">No se pudo conectar con Cloudflare. Es posible que esta red bloquee el puerto 7844.</string>
+    <string name="cf_error_hostname_missing">El túnel no tiene un nombre de host público. Añade uno en el panel de Cloudflare.</string>
+    <string name="cf_error_hostname_ambiguous">El túnel tiene varios nombres de host. Introduce en Ajustes el de este teléfono.</string>
+    <string name="cf_error_hostname_not_routed">El nombre de host de Ajustes no pertenece a este túnel. Corrígelo o añádelo en el panel de Cloudflare.</string>
+</resources>

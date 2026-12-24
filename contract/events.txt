@@ -27,3 +27,4 @@ TS_OFFLINE= | handles | TS_OFFLINE=status_error
 TS_ONLINE | handles | TS_ONLINE
 TS_START_ERROR= | handles | TS_START_ERROR=ipv6_unavailable
 TS_WATCHDOG_RESTART= | handles | TS_WATCHDOG_RESTART=offline_too_long
+TUNNEL_ERROR= | handles | TUNNEL_ERROR=token_rejected

@@ -483,6 +483,11 @@ func main() {
 	}
 	go app.serveControl(controlAddr)
 
+	if cloudflareOnly {
+		app.serveCloudflare()
+		return
+	}
+
 	srv := &tsnet.Server{
 		Hostname: hostname,
 		Dir:      stateDir,

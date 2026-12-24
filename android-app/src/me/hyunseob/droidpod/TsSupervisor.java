@@ -94,6 +94,7 @@ final class TsSupervisor {
                     env.put("LOCAL_SECRET", BridgeService.localSecret);
                     env.put("LOCAL_CONTROL_ADDR", "127.0.0.1:" + BridgeService.LOCAL_CONTROL_PORT);
                     env.put("TS_MODE", mode);
+                    CloudflareTunnel.putEnv(svc, env);
                     // The kill switch has to hold across every restart of the child.
                     InputPauseGuard pause = InputPauseGuard.capture(svc);
                     env.put("DROIDPOD_PAUSE_EPOCH", Long.toString(pause.epoch));

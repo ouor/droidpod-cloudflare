@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Replace upstream's texts of the same name (build.sh lays them over ../../res). -->
+<resources>
+    <string name="setup_step_tailscale_initial">Cloudflare Tunnel 연결</string>
+    <string name="setup_tailnet_switch_hint">설정에서 Cloudflare Tunnel 토큰을 입력하세요 →</string>
+    <string name="ts_step_title_funnel">Cloudflare Tunnel</string>
+    <string name="ts_step_sub_connected">Cloudflare 연결됨</string>
+    <string name="ts_step_sub_opening_funnel">Cloudflare Tunnel 여는 중…</string>
+    <string name="ts_step_sub_connecting">Cloudflare에 연결 중…</string>
+    <string name="mode_public_funnel">Cloudflare Tunnel</string>
+    <string name="banner_reconnecting_detail">Cloudflare Tunnel 연결이 끊겼습니다. 자동으로 다시 연결하고 있습니다.</string>
+    <string name="banner_start_error_title">Cloudflare Tunnel이 연결되지 않았습니다</string>
+    <string name="banner_connecting_title">Cloudflare에 연결 중…</string>
+    <string name="mcp_url_placeholder">터널이 연결되면 표시됩니다</string>
+    <string name="settings_webhook_desc">새 알림을 공개 엔드포인트로 JSON 전송합니다.</string>
+    <string name="settings_footer">DroidPod v%1$s · OAuth 2.0 (PKCE S256) · Cloudflare Tunnel</string>
+    <string name="channel_alerts_desc">연결 상태, 배터리 제한 경고</string>
+    <string name="status_starting_hostname">Cloudflare Tunnel 시작 중…</string>
+    <string name="status_ts_stopped">터널 프로세스가 중지되었습니다(%1$d). 재시작 중…</string>
+    <string name="status_joined_funnel">공개 주소를 확인했습니다. 터널을 여는 중…</string>
+    <string name="status_serving_funnel">Cloudflare Tunnel로 MCP를 서비스하고 있습니다.</string>
+    <string name="status_ts_reconnecting">Cloudflare Tunnel 연결이 끊겼습니다. 재연결 중…</string>
+    <string name="diag_check">공개 주소 자가진단</string>
+    <string name="diag_ts_error">터널 오류</string>
+    <string name="diag_joined">공개 주소 확인됨</string>
+    <string name="diag_ts_offline">터널 오프라인</string>
+    <string name="diag_ts_online">터널 온라인</string>
+    <string name="update_not_official">이 앱은 Cloudflare Tunnel용 빌드라 원본 DroidPod 릴리스를 설치할 수 없습니다. 새 버전을 포크에 병합해 다시 빌드하세요.</string>
+</resources>

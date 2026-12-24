@@ -25,7 +25,7 @@ jobs:
           cache-dependency-path: tsfunnel/go.sum
 
       - name: Check translations
-        run: python3 scripts/check-i18n.py
+        run: python3 scripts/check-i18n.py && python3 scripts/check-cloudflare.py
 
       - name: Test the Take Control viewer
         run: node --test tsfunnel/take_view.test.mjs
@@ -60,7 +60,7 @@ jobs:
 
       # App code that needs no Android SDK, and the Go <-> Java local link.
       - name: Test app code on the JVM
-        run: ./android-app/test.sh
+        run: ./android-app/test.sh && ./android-app/cloudflare/test.sh
 
       - uses: android-actions/setup-android@v4
         with:

@@ -10,7 +10,6 @@ import (
 	"net/http/httptrace"
 	"net/netip"
 	"net/url"
-	"strings"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -23,7 +22,7 @@ func (a *App) controlFunnelCheck(w http.ResponseWriter, r *http.Request) {
 	if !readControlBody(w, r, &struct{}{}) {
 		return
 	}
-	if !a.funnelMode || a.transport.Load() == nil || !strings.HasSuffix(hostOnly(a.publicBase), ".ts.net") ||
+	if !a.funnelMode || a.transport.Load() == nil || !publicHostname(hostOnly(a.publicBase)) ||
 		!a.checkingFunnel.CompareAndSwap(false, true) {
 		writeControlJSON(w, http.StatusConflict, map[string]bool{"ok": false})
 		return

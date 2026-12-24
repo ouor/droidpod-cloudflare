@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Whether the tunnel replaces the Tailscale settings on the screen. Off only in upstream's own screen tests, which run without the overrides. -->
+<resources>
+    <bool name="cf_replaces_tailscale">true</bool>
+</resources>

@@ -37,7 +37,7 @@ import org.json.JSONObject;
 
 public class BridgeService extends Service {
     private static final String TAG = "DroidPod";
-    public static final String PACKAGE = "me.hyunseob.droidpod";
+    public static final String PACKAGE = CloudflareTunnel.appId();
     /** Restart tsfunnel even when hostname and auth key are unchanged (the UI's explicit restart). */
     public static final String EXTRA_FORCE_RESTART = "force_restart";
     public static final String CHANNEL_ID = "droidpod_channel";
@@ -503,6 +503,7 @@ public class BridgeService extends Service {
     void handleTsEvent(String event) {
         boolean tailnetOnly = Prefs.MODE_TAILNET.equals(Prefs.networkMode(this));
         long elapsedNow = SystemClock.elapsedRealtime();
+        if (CloudflareTunnel.handleEvent(this, event)) return;
         TsEvents.Outcome[] out = new TsEvents.Outcome[1];
         UiStrings strings = AndroidStrings.of(this);
         BridgeState.update(bs -> out[0] = TsEvents.apply(bs, event, tailnetOnly, elapsedNow, strings));

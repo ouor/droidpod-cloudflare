@@ -15,6 +15,10 @@
   <img src="https://img.shields.io/badge/MCP-Streamable%20HTTP%20%2B%20OAuth%202.0-8A2BE2" alt="MCP Streamable HTTP + OAuth 2.0">
 </p>
 
+> [!IMPORTANT]
+> This fork uses a **Cloudflare Tunnel** instead of Tailscale. Setup, the security trade-off and how to
+> merge upstream releases: [docs/cloudflare.md](docs/cloudflare.md).
+
 Turn a spare Android phone into a remote MCP server. Your agent can open native apps,
 read the screen and reply to notifications.
 

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Replace upstream's texts of the same name (build.sh lays them over ../../res). -->
+<resources>
+    <string name="setup_step_tailscale_initial">连接 Cloudflare Tunnel</string>
+    <string name="setup_tailnet_switch_hint">在设置中输入 Cloudflare Tunnel 令牌 →</string>
+    <string name="ts_step_title_funnel">Cloudflare Tunnel</string>
+    <string name="ts_step_sub_connected">已连接 Cloudflare</string>
+    <string name="ts_step_sub_opening_funnel">正在打开 Cloudflare Tunnel…</string>
+    <string name="ts_step_sub_connecting">正在连接 Cloudflare…</string>
+    <string name="mode_public_funnel">Cloudflare Tunnel</string>
+    <string name="banner_reconnecting_detail">Cloudflare Tunnel 连接已中断，正在自动重连。</string>
+    <string name="banner_start_error_title">Cloudflare Tunnel 未连接</string>
+    <string name="banner_connecting_title">正在连接 Cloudflare…</string>
+    <string name="mcp_url_placeholder">隧道连接后显示</string>
+    <string name="settings_webhook_desc">将每条新通知以 JSON 形式推送到公开的端点。</string>
+    <string name="settings_footer">DroidPod v%1$s · OAuth 2.0（PKCE S256）· Cloudflare Tunnel</string>
+    <string name="channel_alerts_desc">连接和电池限制警告</string>
+    <string name="status_starting_hostname">正在启动 Cloudflare Tunnel…</string>
+    <string name="status_ts_stopped">隧道进程已停止（%1$d），正在重启…</string>
+    <string name="status_joined_funnel">已获取公开地址，正在打开隧道…</string>
+    <string name="status_serving_funnel">正在通过 Cloudflare Tunnel 提供 MCP 服务。</string>
+    <string name="status_ts_reconnecting">Cloudflare Tunnel 连接已中断，正在重连…</string>
+    <string name="diag_check">检测公开地址</string>
+    <string name="diag_ts_error">隧道错误</string>
+    <string name="diag_joined">已获取公开地址</string>
+    <string name="diag_ts_offline">隧道离线</string>
+    <string name="diag_ts_online">隧道在线</string>
+    <string name="update_not_official">此应用是 Cloudflare Tunnel 版本，无法安装 DroidPod 原版发布包。请将新版本合并到此分支后重新构建。</string>
+</resources>

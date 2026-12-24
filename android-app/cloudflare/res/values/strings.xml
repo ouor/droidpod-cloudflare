@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The fork's own texts. -->
+<resources>
+    <string name="cf_card_desc">In the Cloudflare dashboard, create a tunnel and add a public hostname to it. The service address there is not used.</string>
+    <string name="cf_token_label">Tunnel token</string>
+    <string name="cf_token_hint">Paste the token or the install command</string>
+    <string name="cf_token_hint_saved">Saved. Paste a new one to replace it</string>
+    <string name="cf_hostname_label">Public hostname</string>
+    <string name="cf_hostname_hint" translatable="false">phone.example.com</string>
+    <string name="cf_hostname_desc">Leave empty if the tunnel has exactly one hostname.</string>
+    <string name="cf_privacy_note">Cloudflare decrypts the traffic at its edge, so it can technically see everything clients send and receive, including screens and the pairing code.</string>
+    <string name="cf_toast_token_invalid">That is not a Cloudflare Tunnel token.</string>
+    <string name="cf_toast_hostname_invalid">Enter a full hostname such as phone.example.com.</string>
+    <string name="cf_toast_saved">Saved. Restarting the tunnel…</string>
+    <string name="cf_error_token_missing">Enter your tunnel token in Settings.</string>
+    <string name="cf_error_token_invalid">The saved tunnel token is damaged. Paste it again in Settings.</string>
+    <string name="cf_error_token_rejected">Cloudflare rejected the tunnel token. Copy the current one from the dashboard.</string>
+    <string name="cf_error_tunnel_not_found">This tunnel no longer exists. Create one in the Cloudflare dashboard and paste its token.</string>
+    <string name="cf_error_connection_limit">Cloudflare is limiting this tunnel’s connections. DroidPod will try again in a few minutes.</string>
+    <string name="cf_error_register_failed">Cloudflare did not accept the connection. Retrying…</string>
+    <string name="cf_error_dns_failed">Could not look up Cloudflare’s servers. Check the network or Private DNS.</string>
+    <string name="cf_error_edge_unreachable">Could not reach Cloudflare. This network may block port 7844.</string>
+    <string name="cf_error_hostname_missing">The tunnel has no public hostname. Add one in the Cloudflare dashboard.</string>
+    <string name="cf_error_hostname_ambiguous">The tunnel has several hostnames. Enter the one for this phone in Settings.</string>
+    <string name="cf_error_hostname_not_routed">The hostname in Settings is not one of this tunnel’s hostnames. Correct it, or add it in the Cloudflare dashboard.</string>
+</resources>
