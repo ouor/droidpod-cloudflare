@@ -115,7 +115,7 @@ var knownRPCActions = map[string]bool{
 	"pinch": true, "key": true, "global_action": true, "open_app": true, "open_url": true,
 	"list_apps": true, "get_notifications": true, "reply_notification": true, "notification_action": true, "read_list": true,
 	"files": true, "release": true, "update": true, "pairing_code": true,
-	"take_begin": true, "take_frame": true, "take_input": true, "take_end": true,
+	"take_begin": true, "take_frame": true, "take_input": true, "take_end": true, "take_idle_end": true,
 }
 
 func safeRPCAction(action string) string {

@@ -107,7 +107,7 @@
   "take_private": "La sesión durará hasta 30 días. Usa un dispositivo personal. Nunca inicies sesión en el teléfono Android con DroidPod.",
   "take_signin": "Iniciar sesión con una llave de acceso",
   "take_use_code": "Usar el código de emparejamiento del teléfono",
-  "take_privacy": "Este navegador puede controlar el teléfono desbloqueado, incluidos los ajustes de DroidPod y las aplicaciones protegidas frente a los agentes. Los agentes y los webhooks de notificaciones seguirán en pausa hasta que devuelvas el control.",
+  "take_privacy": "Este navegador puede controlar el teléfono desbloqueado, incluidos los ajustes de DroidPod y las aplicaciones protegidas frente a los agentes. Durante el control se pausan el acceso de los agentes y los webhooks de notificaciones. Tras 5 minutos sin interacción, aunque cierres la pestaña, DroidPod intenta volver a Inicio y reactivar el acceso de los agentes y los webhooks.",
   "take_pc": "Guarda la llave en tu teléfono personal. En un PC, elige «Guardar en otro dispositivo» si está disponible y escanea el código QR con el teléfono.",
   "take_register": "Guardar una llave de acceso",
   "take_success": "Llave guardada. Puedes cerrar esta página.",
@@ -150,7 +150,7 @@
   "take_return_short": "Devolver",
   "take_end": "Finalizar control",
   "take_return": "Devolver el control a %s",
-  "take_check": "Conexión interrumpida. Vuelve a conectar para continuar. Los agentes no recuperarán el acceso automáticamente.",
+  "take_check": "Conexión interrumpida. La devolución automática puede seguir activa. Vuelve a conectarte para mantener el control.",
   "take_confirm": "Los agentes recuperarán su acceso anterior y podrían ver la pantalla. Oculta los datos privados antes de continuar.",
   "take_ended": "Control devuelto. Puedes cerrar esta página."
 }

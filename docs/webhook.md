@@ -20,10 +20,12 @@ the phone. Any other URL is sent over the open internet.
 
 ## What a delivery looks like
 
+The sender fills in `<version>` with the installed DroidPod version.
+
 ```http
 POST /hook HTTP/1.1
 Content-Type: application/json
-User-Agent: DroidPod/0.7.1
+User-Agent: DroidPod/<version>
 X-DroidPod-Event: notification
 X-DroidPod-Signature: sha256=3f6c…  (only when a signing secret is set)
 

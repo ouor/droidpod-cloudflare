@@ -2,7 +2,10 @@
 
 ## Direction
 
-Intuition-first utility standard (`Canon`, `seed:bf36e12a00100b16`) benchmarked against Tailscale, Cloudflare WARP, and Bitwarden. Designed for a set-and-forget headless Android phone appliance: immediate 0.5-second glanceability, zero decorative metaphor, progressive first-run setup that gets out of the way once live, and token-for-token visual continuity between the Android app (`MainActivity.java`) and browser OAuth consent page (`tsfunnel/authorize.go`).
+Make the phone’s status and emergency controls readable at arm’s length.
+Guide first-time users through one blocking step at a time. Use the same colors,
+type hierarchy and device identity on Android and browser consent screens.
+See [product principles](PRODUCT.md#product-principles).
 
 ## Color Tokens
 
@@ -33,12 +36,12 @@ Intuition-first utility standard (`Canon`, `seed:bf36e12a00100b16`) benchmarked 
 ## Layout, Spacing & Native Ergonomics
 
 - **Information Architecture:**
-  - **First-Run Setup (`activeTab == HOME` before initial 5/5):** Shows completed steps as compact single-line checks and expands only the single active blocking step (surfacing the Android 13+ Restricted Settings card directly above Accessibility / Notification Access). Automatically transitions to **Home** at 5/5.
-  - **Home:** Top bar (`DroidPod` icon + `Home | Settings` switch) → full-width tinted status banner with `Pause` / `Resume` → inline warning banner (only when a permission drops) → `Connect` card (Pairing code + MCP URL) → `Access & Protection` card (`Revoke All` + `Protect sensitive apps`). Fits cleanly above the fold with zero scroll on standard phone heights.
-  - **Settings:** `Network` (`Public Funnel` / `Tailnet Only` + hostname) → `Notification webhook` → collapsible `System checks` (`5/5 ready · Show/Hide`) → version/security footer.
+  - **First-run setup.** Collapse completed checks and expand the next step. Place Android’s restricted settings instructions next to the affected permission. Show missing checks on Home when the owner continues early.
+  - **Home.** Lead with status and Pause or Resume. Group pairing details, connected clients and protection controls so the owner can review access quickly.
+  - **Settings.** Group controls by task. Keep diagnostics near network settings and make system checks easy to reopen.
 - **Android Platform Guarantees:** Edge-to-edge `WindowInsets` (status bar, cutout, gesture bar, IME keyboard reveal), `600dp` centered `maxWidth` container for tablets and landscape viewports, aligned `16dp` vertical rail across Setup steps, multi-stage Let's Encrypt certificate provisioning progress indicator with elapsed seconds, `OnBackInvokedCallback` (API 33+) + `onBackPressed` fallback returning from `Settings` to `Home`, `44–48dp` touch targets, and `sp` scaling verified at `font_scale=1.3`.
 - **Dialogs:** every `AlertDialog` takes `R.style.Dialog` (`res/values/styles.xml`) from the app theme: `surface` fill, `16dp` corners, `18sp` medium title, sentence-case `blue` text buttons, `green` for a checked choice. A question whose yes takes something away goes through `MainActivity.askDanger`, which makes that button `red`.
-- **GitHub Pages Landing (`docs/index.html`):** Zero-dependency static single-page landing with English default + Korean toggle (`EN | 한국어`). Muse-first hero: a dual-device stage pairing the agent's own chat UI (`Muse` / `Dots` / `Grok Bot`, official logos) with a `9:19.5` Android handset across three scenes (reply, use apps, forward alerts). Below the hero every section leads with a UI specimen and one-line copy: agent → direct encrypted tunnel → phone flow with `Public Funnel` / `Tailnet Only` toggle cards, a numbered screen-to-tree lens with the 13 tools grouped as `Screen` / `Input` / `Apps` / `Notifications` chips, security specimens (pairing code, Sensitive App Guard switch, `protected_ui`, `Pause` / `Revoke All`), and a four-step quick start beside a tabbed one-click-copy prompt block (install prompt, Claude Code CLI, first prompt). `1280×640` OG preview at `docs/assets/og-card.png`.
+- **[Website](docs/index.html).** Pair the agent conversation with the Android screen in the demos. Show example tools in the simulator and keep installation steps next to the copyable prompts. Use [localized copy](TRANSLATING.md) with English as the fallback.
 
 ## Brand & Iconography
 

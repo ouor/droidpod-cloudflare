@@ -45,7 +45,11 @@ final class ControlClient {
         BridgeState before = BridgeState.get();
         long started = before.childStartedAt;
         try {
+            Object pending = TakeControl.pendingNotificationReturn(ctx);
             JSONObject st = control("GET", "/control/status", null);
+            if (Boolean.FALSE.equals(st.opt("take_blocked"))) {
+                TakeControl.confirmNotificationReturn(ctx, pending);
+            }
             InputPauseGuard state = InputPauseGuard.capture(ctx);
             // A pause and resume between polls still invalidates existing scripts.
             if (st.optBoolean("paused", false) != state.pausedAtArrival

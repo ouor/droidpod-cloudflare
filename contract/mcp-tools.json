@@ -4,7 +4,7 @@
   "result": {
     "tools": [
       {
-        "description": "Ask the owner to take control of this phone for a manual step. Share the returned URL, stop operating, and wait for explicit return. The URL alone grants no access. Check phone_status and observe afresh before continuing.",
+        "description": "Ask the owner to take control for a manual step. The URL alone grants no access. Share the URL with the owner and stop operating. Control may return automatically after five idle minutes. Check phone_status and wait while owner_control is true or take_control is pending. Then verify the manual step on a fresh screen.",
         "inputSchema": {
           "additionalProperties": false,
           "properties": {},
@@ -2500,7 +2500,7 @@
         "name": "phone_pinch"
       },
       {
-        "description": "Send special key (Android 13+; on Android 9–12 enter and backspace only): editor keys need an active non-password editor; dpad_* navigates editor or app focus. Refused on passwords/guards. On Android 9–12, backspace answers sent_count as the number of code points removed, 0 when nothing is before the cursor, and caret_restored: false if the text was removed but the cursor could not be moved back; a field with text and no usable cursor answers unknown_selection.",
+        "description": "Android 9–10 supports only backspace. Android 11–12 adds one enter if the field offers ACTION_IME_ENTER. Android 13+ supports all listed keys. Editor keys need an active non-password editor. dpad_* navigates editor or app focus. Guards apply. On Android 9–12, backspace reports deleted code points in sent_count (0 for no deletion). caret_restored:false means deletion succeeded but cursor restoration failed. Text without a usable cursor returns unknown_selection.",
         "inputSchema": {
           "additionalProperties": false,
           "if": {
@@ -2928,7 +2928,7 @@
         "name": "phone_list_apps"
       },
       {
-        "description": "Launch app by package or display name, wait until it is in front (launched) and return its settled tree, so no phone_wait or phone_get_tree is needed after it. Refuses device_locked, ambiguous_app, blocked_app.",
+        "description": "Launch by package or display name. With Accessibility, launched reports whether the app reached the foreground before settling. Check the returned tree for the final screen. Refuses device_locked, ambiguous_app, blocked_app.",
         "inputSchema": {
           "additionalProperties": false,
           "properties": {
@@ -2966,7 +2966,7 @@
         "name": "phone_open_app"
       },
       {
-        "description": "Open http(s) URL and return the settled tree. If the link ends in an app, pass wait_package: it may pass through a browser first, and the call then waits for that app (launched), so no phone_wait or phone_get_tree is needed after it. App schemes need allow_deep_link:true; intent:/file:/content: and DroidPod's own host are refused.",
+        "description": "Open an HTTP(S) URL. For redirects, pass the final app as wait_package. With Accessibility, this adds launched, checked after any settling. Without wait_package, launched is omitted and the returned tree may show the browser. App schemes need allow_deep_link:true; intent:/file:/content: and DroidPod's own host are refused.",
         "inputSchema": {
           "additionalProperties": false,
           "if": {

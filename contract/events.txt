@@ -3,10 +3,11 @@
 # An event is a line tsfunnel prints with this launch's event tag in front.
 # Its name is the text up to and including the first "=", or the fixed words
 # before the first value.
-# handles: the app changes its state, diagnostic history or status notification on it.
+# handles: the app changes its state, refreshes control status or updates diagnostics or notifications.
 # ignores: the line is only logged.
 MODE= | ignores | MODE=funnel
 PUBLIC_BASE= | ignores | PUBLIC_BASE=https://pixel.tail1234.ts.net
+TAKE_IDLE_RETURNED | handles | TAKE_IDLE_RETURNED
 CONTROL_LISTEN_FAILED | handles | CONTROL_LISTEN_FAILED
 CONTROL_LISTENING= | handles | CONTROL_LISTENING=127.0.0.1:18788
 MCP_URL= | handles | MCP_URL=https://pixel.tail1234.ts.net/mcp

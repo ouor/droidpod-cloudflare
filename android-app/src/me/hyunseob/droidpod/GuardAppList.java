@@ -99,16 +99,21 @@ final class GuardAppList {
         return new GuardAppList(rows, installed, everywhere);
     }
 
-    private static Map<String, String> everywhere(Context ctx) {
+    static String homePackage(Context ctx) {
         PackageManager pm = ctx.getPackageManager();
         Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
         ResolveInfo launcher = pm.resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY);
+        return launcher != null && launcher.activityInfo != null ? launcher.activityInfo.packageName : null;
+    }
+
+    private static Map<String, String> everywhere(Context ctx) {
+        PackageManager pm = ctx.getPackageManager();
         String ime = Settings.Secure.getString(ctx.getContentResolver(), Settings.Secure.DEFAULT_INPUT_METHOD);
         ComponentName keyboard = ime == null ? null : ComponentName.unflattenFromString(ime);
         Map<String, String> out = new LinkedHashMap<>();
         for (String pkg : new String[] {
                 PhoneAccessibilityService.SYSTEM_UI,
-                launcher != null && launcher.activityInfo != null ? launcher.activityInfo.packageName : null,
+                homePackage(ctx),
                 keyboard != null ? keyboard.getPackageName() : null,
                 BridgeService.PACKAGE}) {
             if (pkg != null) out.put(pkg, name(pm, pkg));

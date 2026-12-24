@@ -1379,7 +1379,7 @@ public class MainActivity extends Activity {
 
     private String appVersionName() {
         String v = Updater.currentVersion(this);
-        return v.isEmpty() ? "0.13.0" : v;
+        return v.isEmpty() ? "0.14.0" : v;
     }
 
     // ---- Actions ----------------------------------------------------------

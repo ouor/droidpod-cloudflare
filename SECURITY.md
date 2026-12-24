@@ -7,7 +7,7 @@ DroidPod lets whoever holds a token operate a real phone, so security reports ar
 | Version | Supported |
 | --- | --- |
 | [Latest release](https://github.com/HyunSeob/droidpod/releases/latest) | Yes |
-| Anything older | No. Fixes ship only in a new release, so upgrade to the latest one. 0.5.0 is missing security fixes. |
+| Anything older | No. Install the latest release to receive security fixes. |
 
 ## Reporting a vulnerability
 

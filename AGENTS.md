@@ -36,6 +36,9 @@
 ## App State
 - What the service knows about its server (link, Tailscale health, paired clients, pairing lockout, webhook result) lives in `BridgeState`: one immutable value, replaced as a whole. Read it with one `BridgeState.get()` per pass and change it with `BridgeState.update(bs -> ...)`, which groups related fields and cannot interleave with another writer. Do not add a mutable static field to `BridgeService`, or to the classes that hold its parts (`Prefs`, `ControlClient`, `Webhooks`, `TsSupervisor`, `RpcDispatcher`), for state another class reads.
 
+## Documentation
+- Follow [Documentation guidelines](DOCUMENTATION.md) for changes to docs or documented behavior. Update the relevant guide in place and keep change history in Git and release notes.
+
 ## MCP input contracts
 - Before changing a tool or script option, follow [MCP API design](docs/development.md#mcp-api-design). Review the published schema, Go checks, Android handler and script wrapper together. Update the contract fixtures, tests and caller guides. Check the release choice even when the change only rejects previously accepted input.
 

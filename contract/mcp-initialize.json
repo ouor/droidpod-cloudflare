@@ -11,7 +11,7 @@
         "listChanged": false
       }
     },
-    "instructions": "DroidPod drives a real Android phone. Inputs return `outcome`: `sent` (once), `not_sent` (fix `error_code`/`hint`, retry) or `unknown` (check screen or `phone_status.last_actions`, never blindly resend). Trees list `[node_id] Class \"text\" #res_id flags [l,t,r,b]`; inputs already return the settled tree (`return_tree:false` skips it; `settle:\"fast\"|\"none\"` speeds up rapid steps). `node_id` is valid only for the latest tree (`stale_node` otherwise). Selectors use `{text,desc,hint,text_regex,res_id,class,editable,clickable,within,index}` (nested under `target` in `phone_type`, optional `target` alias in `phone_click`); unknown/conflicting args fail with `invalid_args`. Prefer `phone_wait` over polling, `phone_read_list` for lists, `phone_reply_notification` with a unique `operation_id`, and `phone_script`/`phone_run_script` for multi-step flows (on `approval_url`, share link and retry with `approval_id`). Once done with the screen, call `phone_release`. If reconnection keeps failing, ask the user to open Settings → Network → Connection diagnostics in DroidPod before restarting. Suggest “Check Public Funnel” if available. They can review the report, tap “Copy diagnostics” and paste what they choose.",
+    "instructions": "DroidPod drives a real Android phone. Inputs return `outcome`: `sent` (once), `not_sent` (requested input unsent, focus may change, check `error_code`/`hint` on failure) or `unknown` (check screen or `phone_status.last_actions`, never blindly resend). Trees list `[node_id] Class \"text\" #res_id flags [l,t,r,b]`; inputs already return the settled tree (`return_tree:false` skips it; `settle:\"fast\"|\"none\"` speeds up rapid steps). `node_id` is valid only for the latest tree (`stale_node` otherwise). Selectors use `{text,desc,hint,text_regex,res_id,class,editable,clickable,within,index}` (nested under `target` in `phone_type`, optional `target` alias in `phone_click`); unknown/conflicting args fail with `invalid_args`. Prefer `phone_wait` over polling, `phone_read_list` for lists, `phone_reply_notification` with a unique `operation_id`, and `phone_script`/`phone_run_script` for multi-step flows (on `approval_url`, share link and retry with `approval_id`). Finish with `phone_release`. If reconnection keeps failing, ask the user to open Settings → Network → Connection diagnostics in DroidPod before restarting. Suggest “Check Public Funnel” if available. They can review the report, tap “Copy diagnostics” and paste what they choose.",
     "protocolVersion": "2025-03-26",
     "serverInfo": {
       "description": "Turn a spare Android phone into a remote MCP server. Read screens, operate apps, reply to alerts.",
@@ -26,7 +26,7 @@
       ],
       "name": "droidpod",
       "title": "DroidPod",
-      "version": "0.13.0",
+      "version": "0.14.0",
       "websiteUrl": "https://hyunseob.github.io/droidpod/"
     }
   }

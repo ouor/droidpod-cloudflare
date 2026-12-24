@@ -501,6 +501,11 @@ public class BridgeService extends Service {
      * the state, and the status and the alert follow from that.
      */
     void handleTsEvent(String event) {
+        if ("TAKE_IDLE_RETURNED".equals(event)) {
+            // This event only requests a fresh sealed status check.
+            ControlClient.pollControl(this);
+            return;
+        }
         boolean tailnetOnly = Prefs.MODE_TAILNET.equals(Prefs.networkMode(this));
         long elapsedNow = SystemClock.elapsedRealtime();
         if (CloudflareTunnel.handleEvent(this, event)) return;

@@ -9,12 +9,12 @@ const connectionHelp = "If reconnection keeps failing, ask the user to open Sett
 
 // mcpInstructions is sent once at initialize; keep it within 150 words.
 const mcpInstructions = "DroidPod drives a real Android phone. " +
-	"Inputs return `outcome`: `sent` (once), `not_sent` (fix `error_code`/`hint`, retry) or `unknown` (check screen or `phone_status.last_actions`, never blindly resend). " +
+	"Inputs return `outcome`: `sent` (once), `not_sent` (requested input unsent, focus may change, check `error_code`/`hint` on failure) or `unknown` (check screen or `phone_status.last_actions`, never blindly resend). " +
 	"Trees list `[node_id] Class \"text\" #res_id flags [l,t,r,b]`; inputs already return the settled tree (`return_tree:false` skips it; `settle:\"fast\"|\"none\"` speeds up rapid steps). " +
 	"`node_id` is valid only for the latest tree (`stale_node` otherwise). " +
 	"Selectors use `{text,desc,hint,text_regex,res_id,class,editable,clickable,within,index}` (nested under `target` in `phone_type`, optional `target` alias in `phone_click`); unknown/conflicting args fail with `invalid_args`. " +
 	"Prefer `phone_wait` over polling, `phone_read_list` for lists, `phone_reply_notification` with a unique `operation_id`, and `phone_script`/`phone_run_script` for multi-step flows (on `approval_url`, share link and retry with `approval_id`). " +
-	"Once done with the screen, call `phone_release`. " + connectionHelp
+	"Finish with `phone_release`. " + connectionHelp
 
 type toolSpec struct {
 	action   string
@@ -190,7 +190,7 @@ func inputTargetProp() map[string]any {
 var mcpTools = []map[string]any{
 	{
 		"name":        "phone_request_control",
-		"description": "Ask the owner to take control of this phone for a manual step. Share the returned URL, stop operating, and wait for explicit return. The URL alone grants no access. Check phone_status and observe afresh before continuing.",
+		"description": "Ask the owner to take control for a manual step. The URL alone grants no access. " + takeInvitation,
 		"inputSchema": schema(nil, map[string]any{}),
 	},
 	{
@@ -364,7 +364,7 @@ var mcpTools = []map[string]any{
 	},
 	{
 		"name":        "phone_key",
-		"description": "Send special key (Android 13+; on Android 9–12 enter and backspace only): editor keys need an active non-password editor; dpad_* navigates editor or app focus. Refused on passwords/guards. On Android 9–12, backspace answers sent_count as the number of code points removed, 0 when nothing is before the cursor, and caret_restored: false if the text was removed but the cursor could not be moved back; a field with text and no usable cursor answers unknown_selection.",
+		"description": "Android 9–10 supports only backspace. Android 11–12 adds one enter if the field offers ACTION_IME_ENTER. Android 13+ supports all listed keys. Editor keys need an active non-password editor. dpad_* navigates editor or app focus. Guards apply. On Android 9–12, backspace reports deleted code points in sent_count (0 for no deletion). caret_restored:false means deletion succeeded but cursor restoration failed. Text without a usable cursor returns unknown_selection.",
 		"inputSchema": schema([]string{"key"}, map[string]any{
 			"key":         enumProp("", "enter", "backspace", "delete", "tab", "escape", "move_home", "move_end", "page_up", "page_down", "select_all", "dpad_up", "dpad_down", "dpad_left", "dpad_right", "dpad_center"),
 			"repeat":      bounded(1, 20, 1, "select_all cannot repeat."),
@@ -411,7 +411,7 @@ var mcpTools = []map[string]any{
 	},
 	{
 		"name":        "phone_open_app",
-		"description": "Launch app by package or display name, wait until it is in front (launched) and return its settled tree, so no phone_wait or phone_get_tree is needed after it. Refuses device_locked, ambiguous_app, blocked_app.",
+		"description": "Launch by package or display name. With Accessibility, launched reports whether the app reached the foreground before settling. Check the returned tree for the final screen. Refuses device_locked, ambiguous_app, blocked_app.",
 		"inputSchema": schema([]string{"app"}, map[string]any{
 			"app":         nonblank(""),
 			"timeout_ms":  bounded(0, 10000, 8000, "Foreground wait in ms. Zero checks immediately."),
@@ -421,7 +421,7 @@ var mcpTools = []map[string]any{
 	},
 	{
 		"name":        "phone_open_url",
-		"description": "Open http(s) URL and return the settled tree. If the link ends in an app, pass wait_package: it may pass through a browser first, and the call then waits for that app (launched), so no phone_wait or phone_get_tree is needed after it. App schemes need allow_deep_link:true; intent:/file:/content: and DroidPod's own host are refused.",
+		"description": "Open an HTTP(S) URL. For redirects, pass the final app as wait_package. With Accessibility, this adds launched, checked after any settling. Without wait_package, launched is omitted and the returned tree may show the browser. App schemes need allow_deep_link:true; intent:/file:/content: and DroidPod's own host are refused.",
 		"inputSchema": schema([]string{"url"}, map[string]any{
 			"url":             nonblank(""),
 			"allow_deep_link": withDefault(prop("boolean", ""), false),

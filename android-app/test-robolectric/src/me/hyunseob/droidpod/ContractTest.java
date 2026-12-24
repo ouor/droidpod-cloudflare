@@ -79,8 +79,19 @@ public class ContractTest {
     }
 
     /** Whether the service changes its state or its status on this event, from a fresh or a troubled state. */
-    private static boolean changes(BridgeService service, String event, boolean troubled) {
+    private static boolean changes(BridgeService service, String event, boolean troubled) throws Exception {
         TestApp.reset();
+        if (event.equals("TAKE_IDLE_RETURNED")) {
+            // The event itself cannot grant access. Only the control reply counts.
+            BridgeState.update(e -> e.takeBlocked = !troubled);
+            try (FakeTsfunnel ts = new FakeTsfunnel()) {
+                ts.status("{\"take_blocked\":" + troubled + "}");
+                service.handleTsEvent(event);
+                TestApp.settle();
+                assertEquals(troubled, BridgeState.get().takeBlocked);
+                return true;
+            }
+        }
         if (troubled) {
             BridgeState.update(e -> {
                 e.tsOnline = false;

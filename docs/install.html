@@ -71,13 +71,13 @@ button:disabled{opacity:.48;cursor:default}
 <div class="columns">
 <section>
 <aside><img src="assets/install-qr.png" width="144" height="144" alt="QR code for this install page" data-i18n-alt="install_qr_alt"><div><strong data-i18n="install_qr_title">Scan on Android</strong><p data-i18n="install_qr_body">Install on the phone your agent will use. Keep this page open on your computer.</p></div></aside>
-<p id="version-note" data-i18n="install_version_note">Choose v0.7.0 or later for Device Flow. Avoid v0.5.0, which is missing security fixes.</p>
+<p id="version-note" data-i18n="install_version_note">Install the latest release to get security fixes.</p>
 <a id="download" href="https://github.com/HyunSeob/droidpod/releases/latest" data-i18n="install_download_fallback">View release on GitHub</a>
 <p id="info"><span id="info-prefix" data-i18n="install_info_fallback">Choose the .apk file under Assets. </span><a href="https://github.com/HyunSeob/droidpod/releases/latest" data-i18n="install_release_notes">Release notes &amp; checksums</a></p>
 <ol>
 <li><strong data-i18n="install_step1_title">Open the APK</strong><p data-i18n="install_step1_body">Allow installs from your browser if prompted. Tap Install, then open DroidPod.</p>
 <details id="arm32-help"><summary data-i18n="install_arm32_summary">App won’t install? (32-bit phone)</summary><p id="arm32-body">Older 32-bit ARM phones need the <code>armeabi-v7a</code> APK from <a href="https://github.com/HyunSeob/droidpod/releases/latest">GitHub Releases</a>.</p></details></li>
-<li><strong data-i18n="install_step2_title">Finish the five checks</strong><p data-i18n="install_step2_body">Grant access in the app and sign in to Tailscale. Keep Public Funnel for cloud agents like Muse or Grok Bot. Wait for Live.</p>
+<li><strong data-i18n="install_step2_title">Finish the five checks</strong><p data-i18n="install_step2_body">Grant permissions and sign in to Tailscale. Enable MagicDNS and HTTPS certificates. Cloud agents also need Public Funnel. Wait for Live.</p>
 <details><summary data-i18n="install_restricted_summary">Android blocked a setting?</summary><p data-i18n="install_restricted_body">Try enabling Accessibility once. Go back to App info → ⋮ → Allow restricted settings, then retry the blocked step.</p></details></li>
 </ol>
 </section>
@@ -95,11 +95,11 @@ button:disabled{opacity:.48;cursor:default}
 </div>
 <p id="message" role="status"></p>
 <details id="review" hidden><summary data-i18n="install_review_prompt">Review setup prompt</summary><p id="generated"></p></details>
-<p data-i18n="install_connect_note">Paste the prompt into your agent or add the URL in its connector settings. Check the address against your phone before approving.</p>
+<p data-i18n="install_connect_note">Before pairing, choose Home → Protected apps. The list starts empty. Paste the prompt into your agent or add the URL in connector settings. Verify the host and permissions before approval.</p>
 <details><summary data-i18n="install_device_flow_summary">Missing connector, Client ID prompt or blocked callback?</summary>
 <p data-i18n="install_device_flow_body">Ask your agent to try phone_status first. A Client ID comes from OAuth registration. If the connector is missing or cannot register, ask the agent to use its shell or HTTP tool (such as curl or Python) to run OAuth Device Flow over HTTPS and save the token privately in a workspace file. On the verification page, check the phone’s hostname, match the request code with your agent and review permissions before approving. Return to the agent to confirm the connection.</p></details>
 <p data-i18n="install_pairing_warn">Enter the six-digit pairing code only on the DroidPod consent page. Never paste it into chat.</p>
-<details><summary data-i18n="install_paired_summary">Already paired?</summary><p data-i18n="install_paired_body">Unlock the phone and ask your agent to open Calculator and show you the result of 123 × 456.</p></details>
+<details><summary data-i18n="install_paired_summary">Already paired?</summary><p data-i18n="install_paired_body">Ask for phone_status to verify the connection. If you granted control, unlock the phone and ask the agent to calculate 123 × 456 in Calculator. Expect 56,088.</p></details>
 <noscript>Copy the full MCP URL from DroidPod. The two-name helper requires JavaScript.</noscript>
 </section>
 </div>
