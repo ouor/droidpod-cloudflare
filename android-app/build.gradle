@@ -1,0 +1,273 @@
+import java.util.regex.Pattern
+
+plugins {
+    id 'com.android.application' version '9.4.1'
+    id 'com.cefrium' version '0.23.0'
+}
+
+// ---- What is built ---------------------------------------------------------------
+// The ABI the APK is for; it must match tsfunnel/libtsfunnel.so.
+def targetAbi = providers.gradleProperty('targetAbi')
+        .orElse(providers.environmentVariable('TARGET_ABI')).getOrElse('arm64-v8a')
+if (!(targetAbi in ['arm64-v8a', 'armeabi-v7a', 'x86_64'])) {
+    throw new GradleException("TARGET_ABI must be arm64-v8a, armeabi-v7a or x86_64 (got: $targetAbi).")
+}
+
+// AndroidManifest.xml stays the one place that holds the version and the API
+// levels: scripts/bump-version.py writes the one, and scripts/release-bump.py
+// watches the other.
+def manifestText = providers.fileContents(layout.projectDirectory.file('AndroidManifest.xml')).asText.get()
+def fromManifest = { String name ->
+    def found = Pattern.compile("android:$name=\"([^\"]+)\"").matcher(manifestText)
+    if (!found.find()) throw new GradleException("AndroidManifest.xml has no android:$name.")
+    found.group(1)
+}
+
+// The libraries test-robolectric/pom.xml names, so that their versions are kept once.
+def testLibraries = new groovy.xml.XmlSlurper(false, false)
+        .parseText(providers.fileContents(layout.projectDirectory.file('test-robolectric/pom.xml')).asText.get())
+        .dependencies.dependency.collect { "${it.groupId.text()}:${it.artifactId.text()}:${it.version.text()}".toString() }
+
+android {
+    namespace = 'me.hyunseob.droidpod'
+    compileSdk = providers.gradleProperty('compileSdk').getOrElse('36').toInteger()
+    buildToolsVersion = providers.gradleProperty('buildTools').getOrElse('36.0.0')
+    testBuildType = 'release'
+
+    defaultConfig {
+        applicationId = 'me.hyunseob.droidpod'
+        minSdk = fromManifest('minSdkVersion').toInteger()
+        targetSdk = fromManifest('targetSdkVersion').toInteger()
+        versionCode = fromManifest('versionCode').toInteger()
+        versionName = fromManifest('versionName')
+        ndk { abiFilters targetAbi }
+    }
+
+    sourceSets {
+        main {
+            // What DroidPod takes from the engine's manifest and what it does not.
+            // Its own AndroidManifest.xml is laid over it: see ownManifest below.
+            manifest.srcFile 'engine-manifest.xml'
+            java.srcDirs = ['src']
+            res.srcDirs = ['res']
+            // The engine's license asks for its notices to come with the app.
+            assets.srcDirs = ['assets']
+            resources.srcDirs = []
+        }
+        test {
+            java.srcDirs = ['test-robolectric/src', 'test-shared']
+            resources.srcDirs = ['test-robolectric/resources']
+        }
+    }
+
+    // The languages DroidPod is in, and no others: Android picks the app's language
+    // from what its resources offer, so the engine's 80 languages would turn a
+    // phone set to "Dutch, then Korean" from Korean to English.
+    androidResources {
+        localeFilters += fileTree('res').matching { include 'values-*/strings.xml' }.files
+                .collect { it.parentFile.name - 'values-' }.toSorted()
+        // AGENTS.md: libtsfunnel.so is stored, not compressed. useLegacyPackaging
+        // below, for libcef.so, would compress both.
+        noCompress += 'libtsfunnel.so'
+    }
+
+    // Java only. The Kotlin library in the APK is one of the engine's dependencies.
+    enableKotlin = false
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+        encoding = 'UTF-8'
+    }
+
+    buildTypes {
+        // One kind of APK, as before Gradle: not debuggable, not minified. build.sh
+        // signs it, so Gradle and its plugins never see the release key.
+        release {
+            minifyEnabled = false
+            proguardFiles 'proguard-rules.pro'
+            vcsInfo.include = false
+        }
+    }
+
+    packaging {
+        jniLibs {
+            // Compressed and extracted at install time: libtsfunnel.so is run as a
+            // program from the extracted folder, and libcef.so is 215 MB otherwise.
+            useLegacyPackaging = true
+            // Both come stripped, and stripping would need an NDK here.
+            keepDebugSymbols += '**/*.so'
+        }
+        // The engine brings some 80 MB of DEX. The updater refuses an APK over 300 MiB.
+        dex { useLegacyPackaging = true }
+    }
+
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
+
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
+
+    testOptions {
+        unitTests {
+            includeAndroidResources = true
+            all { task ->
+                def tests = file('test-robolectric')
+                // golden/ holds what the tests recorded the app doing; GOLDEN_UPDATE=1
+                // records it again. contract/ is what the app and tsfunnel agree on.
+                def update = providers.environmentVariable('GOLDEN_UPDATE').getOrElse('') == '1'
+                task.inputs.dir(new File(tests, 'golden')).withPropertyName('golden')
+                task.inputs.dir(file('../contract')).withPropertyName('contract')
+                task.inputs.property('goldenUpdate', update)
+                task.systemProperty 'golden.dir', new File(tests, 'golden').path
+                task.systemProperty 'golden.update', update
+                task.systemProperty 'contract.dir', file('../contract').path
+                // UiStrings.english() reads strings.xml from this folder, which no phone
+                // has: without it here too, app code that relies on it fails these tests.
+                task.systemProperty 'droidpod.res.dir', layout.buildDirectory.dir('not-on-a-phone').get().asFile.path
+                task.systemProperty 'file.encoding', 'UTF-8'
+                task.maxHeapSize = '4g'
+                // Every class named *Test is a test class.
+                task.include '**/*Test.class'
+                // A test's result depends on the screen it draws, not only on inputs
+                // Gradle knows: a run that was asked for always runs.
+                task.outputs.upToDateWhen { false }
+                // At the level that test-robolectric.sh's --quiet still shows.
+                task.testLogging.quiet {
+                    events 'failed'
+                    exceptionFormat = 'full'
+                }
+                def total = 0
+                def failed = 0
+                def skipped = 0
+                task.afterSuite { suite, result ->
+                    if (suite.parent == null) {
+                        total = result.testCount
+                        failed = result.failedTestCount
+                        skipped = result.skippedTestCount
+                        println "${failed == 0 ? 'OK' : 'FAILED'} ($total tests, $failed failed, $skipped skipped)"
+                    }
+                }
+            }
+        }
+    }
+}
+
+// There is one kind of build; a second one would only be signed with another key.
+androidComponents {
+    beforeVariants(selector().withBuildType('debug')) { it.enable = false }
+}
+
+dependencies {
+    // The managed browser's engine (see me.hyunseob.droidpod.browser). Only
+    // CefriumBrowserEngine may use it. License: assets/THIRD_PARTY_NOTICES.md.
+    implementation 'com.cefrium:cefrium-sdk-core:0.23.0'
+    implementation "com.cefrium:cefrium-native-codecs-$targetAbi:0.23.0"
+
+    testLibraries.each { testImplementation it }
+}
+
+// ---- libtsfunnel.so ----------------------------------------------------------------
+// The Go binary is built before this (tsfunnel/), and packaged only if it is
+// for the ABI the APK is for.
+abstract class TsfunnelLibrary extends DefaultTask {
+    @InputFiles
+    @PathSensitive(PathSensitivity.NONE)
+    abstract ConfigurableFileCollection getBinary()
+
+    @Input
+    abstract Property<String> getAbi()
+
+    @OutputDirectory
+    abstract DirectoryProperty getOutput()
+
+    /** Reads the start of an ELF file and names its Android ABI. */
+    static String abiOf(File file) {
+        def header = new byte[20]
+        def read = file.withInputStream { it.readNBytes(header, 0, 20) }
+        def hex = header.encodeHex().toString()
+        if (read < 20 || !hex.startsWith('7f454c46')) return 'not an ELF binary'
+        def kind = "${hex[8..9]}:${hex[10..11]}:${hex[36..39]}".toString()
+        switch (kind) {
+            case '02:01:b700': return 'arm64-v8a'
+            case '01:01:2800': return 'armeabi-v7a'
+            case '02:01:3e00': return 'x86_64'
+            default: return "unsupported ELF (class:data:machine=$kind)"
+        }
+    }
+
+    @TaskAction
+    void copy() {
+        def source = binary.singleFile
+        def wanted = abi.get()
+        if (!source.file) {
+            throw new GradleException("$source not found. Build it first; build.sh says how.")
+        }
+        def found = abiOf(source)
+        if (found != wanted) {
+            throw new GradleException(found in ['arm64-v8a', 'armeabi-v7a', 'x86_64']
+                    ? "$source is built for $found, but TARGET_ABI=$wanted. Rebuild libtsfunnel.so for $wanted or pass TARGET_ABI=$found."
+                    : "$source is $found (expected $wanted). Rebuild libtsfunnel.so for $wanted.")
+        }
+        def folder = output.get().asFile
+        folder.deleteDir()
+        def target = new File(folder, "$wanted/libtsfunnel.so")
+        target.parentFile.mkdirs()
+        java.nio.file.Files.copy(source.toPath(), target.toPath())
+    }
+}
+
+// ---- AndroidManifest.xml -------------------------------------------------------------
+// The Android plugin refuses a manifest that names the API levels, the version or
+// the package itself, so it gets a copy without them; build.gradle reads them above.
+abstract class OwnManifest extends DefaultTask {
+    @InputFile
+    @PathSensitive(PathSensitivity.NONE)
+    abstract RegularFileProperty getSource()
+
+    @OutputFile
+    abstract RegularFileProperty getOutput()
+
+    @TaskAction
+    void write() {
+        def text = source.get().asFile.getText('UTF-8')
+        [/(?m)^\s*<uses-sdk\b[^>]*\/>\s*?\n/, /\s+package="[^"]*"/, /\s+android:versionCode="[^"]*"/,
+                /\s+android:versionName="[^"]*"/].each {
+            def without = text.replaceFirst(it, '')
+            if (without == text) throw new GradleException("AndroidManifest.xml has nothing that matches $it")
+            text = without
+        }
+        output.get().asFile.setText(text, 'UTF-8')
+    }
+}
+
+def ownManifest = tasks.register('ownManifest', OwnManifest) {
+    source = layout.projectDirectory.file('AndroidManifest.xml')
+}
+def tsfunnelLibrary = tasks.register('tsfunnelLibrary', TsfunnelLibrary) {
+    binary.from(layout.projectDirectory.file('../tsfunnel/libtsfunnel.so'))
+    abi = targetAbi
+}
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        variant.sources.jniLibs.addGeneratedSourceDirectory(tsfunnelLibrary) { it.output }
+        variant.sources.manifests.addGeneratedManifestFile(ownManifest) { it.output }
+    }
+}
+
+// ---- Android 17 renderers ------------------------------------------------------------
+// With compileSdk 37 or newer the engine's plugin adds native renderer services
+// (NativeSandboxed*), which the Android 17 test phone tries to load as Java
+// classes. Without them the engine uses its isolated Java services
+// (isolatedProcess="true", exported="false") on every Android version.
+tasks.configureEach { task ->
+    if (task.name.startsWith('generateCefriumJavalessManifest')) {
+        task.doLast { task.outputFile.get().asFile.text = '<manifest><application /></manifest>' }
+    }
+}
+
+apply from: 'cloudflare/cloudflare.gradle'

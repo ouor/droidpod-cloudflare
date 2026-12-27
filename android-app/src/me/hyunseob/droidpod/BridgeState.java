@@ -35,26 +35,22 @@ final class BridgeState {
         final String name;
         final String description;
         final String createdBy;
-        final boolean approved;
-        final boolean enabled;
         final long runCount;
         /** Unix milliseconds of the last run, or 0. */
         final long lastRunAt;
         /**
-         * The hash of the code these flags were read for. A change from the
+         * The hash of the script version shown. A change from the
          * phone carries it, so tsfunnel refuses it (script_changed) when an
          * agent replaced the code in the meantime.
          */
         final String codeHash;
 
-        SavedScript(String name, String description, String createdBy, boolean approved, boolean enabled,
+        SavedScript(String name, String description, String createdBy,
                 long runCount, long lastRunAt, String codeHash) {
             this.codeHash = codeHash == null ? "" : codeHash;
             this.name = name;
             this.description = description;
             this.createdBy = createdBy;
-            this.approved = approved;
-            this.enabled = enabled;
             this.runCount = runCount;
             this.lastRunAt = lastRunAt;
         }
@@ -108,7 +104,7 @@ final class BridgeState {
     final int clientCount;
     /** Display names of those clients, comma separated. */
     final String clientNames;
-    /** Browsers signed in to the owner pages (script approvals), as last reported by tsfunnel; -1 while it cannot be asked. */
+    /** Browsers signed in to the Take Control, as last reported by tsfunnel; -1 while it cannot be asked. */
     final int ownerSessionCount;
     final int passkeyCount;
     final boolean takeBlocked;
@@ -125,12 +121,6 @@ final class BridgeState {
     final boolean legacyScreenshotReady;
     /** Legacy consent dialog is showing; remote tree/input is refused meanwhile. */
     final boolean legacyConsentPending;
-    /** The owner's script policy as tsfunnel reports it; empty while it cannot be asked. */
-    final String scriptPolicy;
-    /** The policy in force: scriptPolicy, or a temporary elevation above it. */
-    final String effectiveScriptPolicy;
-    /** Unix milliseconds when a temporary elevation ends, or 0 when none is active. */
-    final long tempPolicyUntil;
     /** Saved scripts as last reported by tsfunnel. Never modified once it is here. */
     final List<SavedScript> savedScripts;
     /** Unix milliseconds of the latest tool call in the activity log, or 0 when there is none. */
@@ -191,9 +181,6 @@ final class BridgeState {
         webhookLastOk = e.webhookLastOk;
         legacyScreenshotReady = e.legacyScreenshotReady;
         legacyConsentPending = e.legacyConsentPending;
-        scriptPolicy = e.scriptPolicy;
-        effectiveScriptPolicy = e.effectiveScriptPolicy;
-        tempPolicyUntil = e.tempPolicyUntil;
         savedScripts = e.savedScripts;
         activityLastAt = e.activityLastAt;
         activityLastClient = e.activityLastClient;
@@ -247,9 +234,6 @@ final class BridgeState {
         boolean webhookLastOk = true;
         boolean legacyScreenshotReady = false;
         boolean legacyConsentPending = false;
-        String scriptPolicy = "";
-        String effectiveScriptPolicy = "";
-        long tempPolicyUntil = 0L;
         List<SavedScript> savedScripts = Collections.<SavedScript>emptyList();
         long activityLastAt = 0L;
         String activityLastClient = "";
@@ -304,9 +288,6 @@ final class BridgeState {
             webhookLastOk = s.webhookLastOk;
             legacyScreenshotReady = s.legacyScreenshotReady;
             legacyConsentPending = s.legacyConsentPending;
-            scriptPolicy = s.scriptPolicy;
-            effectiveScriptPolicy = s.effectiveScriptPolicy;
-            tempPolicyUntil = s.tempPolicyUntil;
             savedScripts = s.savedScripts;
             activityLastAt = s.activityLastAt;
             activityLastClient = s.activityLastClient;
@@ -343,8 +324,6 @@ final class BridgeState {
             edit.apply(e);
             if (e.connectedClients == null) e.connectedClients = Collections.<ConnectedClient>emptyList();
             if (e.savedScripts == null) e.savedScripts = Collections.<SavedScript>emptyList();
-            if (e.scriptPolicy == null) e.scriptPolicy = "";
-            if (e.effectiveScriptPolicy == null) e.effectiveScriptPolicy = "";
             BridgeState next = new BridgeState(e);
             current = next;
             return next;

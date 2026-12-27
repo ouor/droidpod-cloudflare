@@ -38,8 +38,8 @@ import org.json.JSONObject;
 /**
  * Finds out that a newer release exists and installs it over this app.
  *
- * <p>The owner starts an update on DroidPod's own screen, or a paired client
- * with control access starts one with phone_update while the owner allows it.
+ * <p>The owner can start an update on DroidPod's own screen. Any paired client
+ * can also start one with the update tool while the owner allows it.
  * Neither can choose what is installed: it is always the latest release of
  * the project, for this package, with a higher version code and the very
  * certificate this app is signed with. {@link #verify} checks that before a

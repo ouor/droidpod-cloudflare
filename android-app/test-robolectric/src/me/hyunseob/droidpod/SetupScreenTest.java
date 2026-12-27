@@ -1,6 +1,7 @@
 package me.hyunseob.droidpod;
 
 import android.os.SystemClock;
+import java.util.Collections;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -15,6 +16,12 @@ public class SetupScreenTest {
     @Before
     public void freshInstall() {
         TestApp.reset();
+        // The recordings show Settings with one script, which SettingsScreenTest
+        // used to leave behind when it happened to run first.
+        BridgeState.update(e -> {
+            e.savedScripts = Collections.singletonList(
+                    new BridgeState.SavedScript("tidy", "", "", 0, 0, "71d10000"));
+        });
     }
 
     @Test

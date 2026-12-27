@@ -3,6 +3,7 @@ module github.com/HyunSeob/droidpod/tsfunnel
 go 1.27.5
 
 require (
+	github.com/HyunSeob/libtsgo v0.2.0
 	github.com/cloudflare/cloudflared v0.0.0-20261217131526-73fc76dfd2d2
 	github.com/dlclark/regexp2/v2 v2.11.0
 	github.com/dop251/goja v0.0.0-20261124180248-00ef7861e082
@@ -63,6 +64,7 @@ require (
 	github.com/jsimonetti/rtnetlink v1.4.2 // indirect
 	github.com/json-iterator/go v1.1.12 // indirect
 	github.com/klauspost/compress v1.20.3 // indirect
+	github.com/klauspost/cpuid/v2 v2.3.0 // indirect
 	github.com/mattn/go-colorable v0.1.15 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
 	github.com/mdlayher/netlink v1.11.2 // indirect
@@ -104,6 +106,7 @@ require (
 	github.com/urfave/cli/v2 v2.3.0 // indirect
 	github.com/wlynxg/anet v0.0.5 // indirect
 	github.com/x448/float16 v0.8.4 // indirect
+	github.com/zeebo/xxh3 v1.1.0 // indirect
 	go.opentelemetry.io/auto/sdk v1.2.1 // indirect
 	go.opentelemetry.io/contrib/propagators v0.22.0 // indirect
 	go.opentelemetry.io/otel v1.47.0 // indirect
@@ -137,6 +140,4 @@ require (
 
 replace github.com/wlynxg/anet => ./internal/anet
 
-// What cloudflared itself is built with (its go.mod); replace directives do
-// not carry over to the modules that import it.
 replace github.com/quic-go/quic-go => github.com/cloudflare/quic-go v0.0.0-20261201204347-3d60640f24e2

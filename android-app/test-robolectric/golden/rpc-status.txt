@@ -51,18 +51,18 @@
 == after three inputs, live, with everything it can report
 > click {"text":"Send"}
   answers: {"outcome":"not_sent","error_code":"accessibility_disabled","error":"The DroidPod accessibility service is not enabled on the phone."}
-  journal: {"tool":"phone_click","ts":<ts>,"outcome":"not_sent","summary":"click text=\"Send\"","error_code":"accessibility_disabled","took_ms":<took_ms>}
+  journal: {"tool":"run","ts":<ts>,"outcome":"not_sent","summary":"click text=\"Send\"","error_code":"accessibility_disabled","took_ms":<took_ms>}
 > open_app {"app":"com.x8bit.bitwarden"}
   answers: {"outcome":"not_sent","error_code":"blocked_app","error":"com.x8bit.bitwarden is protected by Sensitive App Guard.","package":"com.x8bit.bitwarden"}
-  journal: {"tool":"phone_open_app","ts":<ts>,"outcome":"not_sent","summary":"com.x8bit.bitwarden","error_code":"blocked_app","took_ms":<took_ms>}
+  journal: {"tool":"run","ts":<ts>,"outcome":"not_sent","summary":"com.x8bit.bitwarden","error_code":"blocked_app","took_ms":<took_ms>}
 > open_url {"url":"https://example.com/a"}
   answers: {"outcome":"sent"}
-  journal: {"tool":"phone_open_url","ts":<ts>,"outcome":"sent","summary":"https:\/\/example.com","took_ms":<took_ms>}
+  journal: {"tool":"run","ts":<ts>,"outcome":"sent","summary":"https:\/\/example.com","took_ms":<took_ms>}
   opens: android.intent.action.VIEW https://example.com/a
 > status {}
   {
     "standalone_on_phone": true,
-    "funnel_ready": true,
+    "funnel_ready": false,
     "tailscale_online": true,
     "tailscale_key_expired": false,
     "tailscale_key_expiry_at": <tailscale_key_expiry_at>,
@@ -111,7 +111,7 @@
     },
     "last_actions": [
       {
-        "tool": "phone_click",
+        "tool": "run",
         "ts": <ts>,
         "outcome": "not_sent",
         "summary": "click text=\"Send\"",
@@ -119,7 +119,7 @@
         "took_ms": <took_ms>
       },
       {
-        "tool": "phone_open_app",
+        "tool": "run",
         "ts": <ts>,
         "outcome": "not_sent",
         "summary": "com.x8bit.bitwarden",
@@ -127,7 +127,7 @@
         "took_ms": <took_ms>
       },
       {
-        "tool": "phone_open_url",
+        "tool": "run",
         "ts": <ts>,
         "outcome": "sent",
         "summary": "https:\/\/example.com",
@@ -190,7 +190,7 @@
     },
     "last_actions": [
       {
-        "tool": "phone_click",
+        "tool": "run",
         "ts": <ts>,
         "outcome": "not_sent",
         "summary": "click text=\"Send\"",
@@ -198,7 +198,7 @@
         "took_ms": <took_ms>
       },
       {
-        "tool": "phone_open_app",
+        "tool": "run",
         "ts": <ts>,
         "outcome": "not_sent",
         "summary": "com.x8bit.bitwarden",
@@ -206,7 +206,7 @@
         "took_ms": <took_ms>
       },
       {
-        "tool": "phone_open_url",
+        "tool": "run",
         "ts": <ts>,
         "outcome": "sent",
         "summary": "https:\/\/example.com",
@@ -226,25 +226,25 @@
 == the journal keeps the last five inputs
 > click {"node_id":1}
   answers: {"outcome":"not_sent","error_code":"accessibility_disabled","error":"The DroidPod accessibility service is not enabled on the phone."}
-  journal: {"tool":"phone_click","ts":<ts>,"outcome":"not_sent","summary":"click node_id=1","error_code":"accessibility_disabled","took_ms":<took_ms>}
+  journal: {"tool":"run","ts":<ts>,"outcome":"not_sent","summary":"click node_id=1","error_code":"accessibility_disabled","took_ms":<took_ms>}
 > click {"node_id":2}
   answers: {"outcome":"not_sent","error_code":"accessibility_disabled","error":"The DroidPod accessibility service is not enabled on the phone."}
-  journal: {"tool":"phone_click","ts":<ts>,"outcome":"not_sent","summary":"click node_id=2","error_code":"accessibility_disabled","took_ms":<took_ms>}
+  journal: {"tool":"run","ts":<ts>,"outcome":"not_sent","summary":"click node_id=2","error_code":"accessibility_disabled","took_ms":<took_ms>}
 > click {"node_id":3}
   answers: {"outcome":"not_sent","error_code":"accessibility_disabled","error":"The DroidPod accessibility service is not enabled on the phone."}
-  journal: {"tool":"phone_click","ts":<ts>,"outcome":"not_sent","summary":"click node_id=3","error_code":"accessibility_disabled","took_ms":<took_ms>}
+  journal: {"tool":"run","ts":<ts>,"outcome":"not_sent","summary":"click node_id=3","error_code":"accessibility_disabled","took_ms":<took_ms>}
 > click {"node_id":4}
   answers: {"outcome":"not_sent","error_code":"accessibility_disabled","error":"The DroidPod accessibility service is not enabled on the phone."}
-  journal: {"tool":"phone_click","ts":<ts>,"outcome":"not_sent","summary":"click node_id=4","error_code":"accessibility_disabled","took_ms":<took_ms>}
+  journal: {"tool":"run","ts":<ts>,"outcome":"not_sent","summary":"click node_id=4","error_code":"accessibility_disabled","took_ms":<took_ms>}
 > click {"node_id":5}
   answers: {"outcome":"not_sent","error_code":"accessibility_disabled","error":"The DroidPod accessibility service is not enabled on the phone."}
-  journal: {"tool":"phone_click","ts":<ts>,"outcome":"not_sent","summary":"click node_id=5","error_code":"accessibility_disabled","took_ms":<took_ms>}
+  journal: {"tool":"run","ts":<ts>,"outcome":"not_sent","summary":"click node_id=5","error_code":"accessibility_disabled","took_ms":<took_ms>}
 > click {"node_id":6}
   answers: {"outcome":"not_sent","error_code":"accessibility_disabled","error":"The DroidPod accessibility service is not enabled on the phone."}
-  journal: {"tool":"phone_click","ts":<ts>,"outcome":"not_sent","summary":"click node_id=6","error_code":"accessibility_disabled","took_ms":<took_ms>}
+  journal: {"tool":"run","ts":<ts>,"outcome":"not_sent","summary":"click node_id=6","error_code":"accessibility_disabled","took_ms":<took_ms>}
   [
     {
-      "tool": "phone_click",
+      "tool": "run",
       "ts": <ts>,
       "outcome": "not_sent",
       "summary": "click node_id=2",
@@ -252,7 +252,7 @@
       "took_ms": <took_ms>
     },
     {
-      "tool": "phone_click",
+      "tool": "run",
       "ts": <ts>,
       "outcome": "not_sent",
       "summary": "click node_id=3",
@@ -260,7 +260,7 @@
       "took_ms": <took_ms>
     },
     {
-      "tool": "phone_click",
+      "tool": "run",
       "ts": <ts>,
       "outcome": "not_sent",
       "summary": "click node_id=4",
@@ -268,7 +268,7 @@
       "took_ms": <took_ms>
     },
     {
-      "tool": "phone_click",
+      "tool": "run",
       "ts": <ts>,
       "outcome": "not_sent",
       "summary": "click node_id=5",
@@ -276,7 +276,7 @@
       "took_ms": <took_ms>
     },
     {
-      "tool": "phone_click",
+      "tool": "run",
       "ts": <ts>,
       "outcome": "not_sent",
       "summary": "click node_id=6",

@@ -32,8 +32,6 @@ const (
 type rpcCaller struct {
 	ClientID   string
 	ClientName string
-	// Scope is the scope of the token the request came with.
-	Scope string
 	// TokenHash and AuthGen say which token, issued under which Revoke All
 	// generation, the request came with, so a long request (a script, a
 	// batch) can check that it is still allowed (callerRevoked). Both are
@@ -103,19 +101,21 @@ func (s *leaseSnapshot) toMap() map[string]any {
 
 // screenLease serializes multi-step phone screen sessions across OAuth clients.
 // One client holds the screen from its first screen tool until it gives it up
-// (phone_release) or its idle TTL expires; another client calling a screen
+// (release) or its idle TTL expires; another client calling a screen
 // tool in the meantime is rejected immediately with busy rather than
 // interleaved or queued.
 type screenLease struct {
-	mu         sync.Mutex
-	now        func() time.Time
-	ownerID    string
-	ownerName  string
-	inFlight   int
-	activeTool string
-	expiresAt  time.Time
-	hasControl bool
-	acquired   uint64 // counts acquire calls that got the lease
+	mu           sync.Mutex
+	now          func() time.Time
+	ownerID      string
+	ownerName    string
+	inFlight     int
+	activeTool   string
+	expiresAt    time.Time
+	hasControl   bool
+	epoch        uint64 // invalidate completions across clear, even for the same owner
+	reservations map[uint64]string
+	acquired     uint64 // counts acquire calls that got the lease
 }
 
 func newScreenLease(now func() time.Time) *screenLease {
@@ -129,6 +129,8 @@ func (l *screenLease) expireIfIdleLocked(now time.Time) {
 }
 
 func (l *screenLease) resetLocked() {
+	l.epoch++
+	l.reservations = nil
 	l.ownerID = ""
 	l.ownerName = ""
 	l.inFlight = 0
@@ -149,8 +151,18 @@ func (l *screenLease) ttlForLocked(use screenUse) time.Duration {
 // blocking. On success, it returns a release function (which must be called
 // when the tool completes) and the idle TTL that will apply on completion.
 func (l *screenLease) acquire(caller rpcCaller, tool string, use screenUse) (func(), time.Duration, *leaseConflict) {
+	finish, ttl, conflict := l.reserve(caller, tool, use, nil)
+	if conflict != nil {
+		return nil, 0, conflict
+	}
+	return func() { finish(true) }, ttl, nil
+}
+
+// For a mixed run the screen lock is held through the nonblocking browser reservation
+// check. A conflict commits no lease change, even for an existing reader.
+func (l *screenLease) reserve(caller rpcCaller, tool string, use screenUse, next func() bool) (func(bool), time.Duration, *leaseConflict) {
 	if use == screenNone || caller.ClientID == "" {
-		return func() {}, 0, nil
+		return func(bool) {}, 0, nil
 	}
 
 	l.mu.Lock()
@@ -179,41 +191,44 @@ func (l *screenLease) acquire(caller rpcCaller, tool string, use screenUse) (fun
 		}
 	}
 
-	l.ownerID = caller.ClientID
-	l.ownerName = caller.displayName()
+	if next != nil && !next() {
+		return nil, 0, nil
+	}
+	l.ownerID, l.ownerName = caller.ClientID, caller.displayName()
 	l.inFlight++
 	l.acquired++
+	id, epoch := l.acquired, l.epoch
+	if l.reservations == nil {
+		l.reservations = make(map[uint64]string)
+	}
+	l.reservations[id] = tool
 	l.activeTool = tool
-	if use == screenControl {
-		l.hasControl = true
-	}
-	ttl := l.ttlForLocked(use)
-
-	var once sync.Once
-	return func() {
-		once.Do(func() {
-			l.finish(caller.ClientID, use)
-		})
-	}, ttl, nil
-}
-
-func (l *screenLease) finish(clientID string, use screenUse) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-
-	if l.ownerID != clientID {
-		return
-	}
-	if l.inFlight > 0 {
+	// Reservations exclude other clients immediately. Only successful
+	// admissions confer a control lease or extend an existing deadline.
+	return func(committed bool) {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		if _, ok := l.reservations[id]; !ok || epoch != l.epoch {
+			return
+		}
+		delete(l.reservations, id)
 		l.inFlight--
-	}
-	if l.inFlight == 0 {
 		l.activeTool = ""
-	}
-	nextExpiry := l.now().Add(l.ttlForLocked(use))
-	if nextExpiry.After(l.expiresAt) {
-		l.expiresAt = nextExpiry
-	}
+		var latest uint64
+		for k, t := range l.reservations {
+			if k > latest {
+				latest, l.activeTool = k, t
+			}
+		}
+		now := l.now()
+		if committed {
+			l.hasControl = l.hasControl || use == screenControl
+			if expiry := now.Add(l.ttlForLocked(use)); expiry.After(l.expiresAt) {
+				l.expiresAt = expiry
+			}
+		}
+		l.expireIfIdleLocked(now)
+	}, l.ttlForLocked(use), nil
 }
 
 // Why a release gave nothing up.
@@ -242,11 +257,11 @@ func (l *screenLease) beginRelease(clientID, tool string) (finish func(agreed bo
 	}
 	l.inFlight++
 	l.activeTool = tool
-	acquired := l.acquired
+	acquired, epoch := l.acquired, l.epoch
 	return func(agreed bool) bool {
 		l.mu.Lock()
 		defer l.mu.Unlock()
-		if l.ownerID != clientID {
+		if l.ownerID != clientID || epoch != l.epoch {
 			return true // revoked meanwhile
 		}
 		l.inFlight--

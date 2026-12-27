@@ -129,7 +129,8 @@ public class NotificationActionsTest {
         refused("notification_gone", send("b", second));
         assertEquals(1, broadcasts());
         String journal = call("status", "a", new JSONObject()).getJSONArray("last_actions").toString();
-        assertTrue(journal.contains("phone_notification_action"));
+        assertTrue(journal.contains("\"tool\":\"run\""));
+        assertTrue(journal.contains("\"summary\":\"notification_action\""));
         assertFalse(journal.contains("Report.pdf") || journal.contains("Open") || journal.contains(first));
     }
 

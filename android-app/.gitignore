@@ -1,0 +1,6 @@
+# Gradle and Android Studio, next to what the root .gitignore covers
+.gradle/
+.kotlin/
+.cxx/
+local.properties
+captures/

@@ -19,16 +19,19 @@ Android phone ── one APK (me.hyunseob.droidpod)
   │     └─ 127.0.0.1:18788   ← control from the app: clients, revoke, pause, webhook deliveries
   │        (both sealed with a per-launch secret that never travels: other apps on the phone
   │         can neither call them nor pose as either end)
+  ├─ BrowserActivity         private viewer for watching, taking control and browsing locally
   └─ BridgeService           foreground service, supervises libtsfunnel.so
         ├─ PhoneAccessibilityService   screen tree, click / type / scroll / wait, screenshot
-        └─ NotificationBridgeService   live notifications, inline (RemoteInput) replies, webhook push
+        │     └─ BrowserPipOverlay     floating preview of the active browser tab
+        ├─ NotificationBridgeService   notifications, single-use actions, RemoteInput replies, webhook push
+        └─ BrowserRpc                  managed browser tasks and owner handoff (Cefrium)
 ```
 
 ## MCP API design
 
-Keep independent effects separate. For example, `phone_screenshot` returns a
-client-bound `file_id`. [Saving it](tools.md#file-transfers-phone_files-post-files-get-filesid)
-requires `phone_files` and `phone:control`. Combine operations only when separate calls
+Keep independent effects separate. For example, a phone `screenshot` returns a
+client-bound `file_id`. [Saving it](tools.md#file-transfers)
+requires `files` and a paired client. Combine operations only when separate calls
 would lose a guarantee. Explain partial failures, permissions and safe retries.
 
 ### Tool arguments and defaults
@@ -42,7 +45,11 @@ would lose a guarantee. Explain partial failures, permissions and safe retries.
    Publish a `default` only if valid in every mode. Describe conditional defaults in prose.
    Null options require explicit types, documented semantics and tests. None currently allow null.
 3. Align `mcp_tools.go`, `mcp_conditions.go`, `mcp_validate.go`, Android and JS wrappers.
-   Validate before RPC, lease or approval, and before each script step. Check live
+   Register phone methods in `script_api_registry.go` with a signature, input
+   contract, example and Goja binding. Keep them behind `run`. Verify the
+   generated `help` and `droidpod://script-api` declarations. TypeScript preflight
+   uses libtsgo with Goja’s ES2020 declarations. Validate options before any
+   RPC or lease and again at each script step. Check live
    bounds and Android regexes on device. Schema lengths count code points. Enforce
    script byte limits (UTF-8) and regex limits (UTF-16) separately.
 4. Test each mode with missing, null, mistyped, empty, false, conflicting, unknown
@@ -57,20 +64,25 @@ would lose a guarantee. Explain partial failures, permissions and safe retries.
 ### Request timeouts and tool deadlines
 
 Document units, bounds, omission, zero and expiry. A zero wait checks once.
-A missed condition returns `matched:false` through MCP and throws `wait_timeout`
-in JS. [Script deadlines](scripts.md#timeouts-and-recovery) expire with `script_timeout`.
+A missed condition in `phone.wait` throws `wait_timeout`. [Script deadlines](scripts.md#timeouts-and-recovery) expire with `script_timeout`.
 Owner stop returns `script_interrupted`.
 
 Keep client [request timeouts](https://modelcontextprotocol.io/specification/2026-07-28/basic/utilities/cancellation#timeouts),
 script deadlines and Android RPC budgets (normally 15 s, 45 s for `read_list`)
 independent. Propagate and test cancellation with and without a deadline.
-Check the screen or `phone_status.last_actions` before retrying a cancelled input.
+Check the screen or `status.last_actions` before retrying a cancelled input.
+
+For browser changes, review the [browser RPC contract](../android-app/BROWSER_RPC.md).
+Keep phone idle return separate from explicit browser return.
+Run `node --test tsfunnel/*.test.mjs` for the owner viewer.
 
 ## Android tests
 
 From the repository root, run `./android-app/test.sh` for JVM and local link tests.
 Run `./android-app/test-robolectric.sh` for the activity and service tests. The second
-command also requires Maven and the Android build prerequisites below.
+command also needs the Android build prerequisites below, but no `libtsfunnel.so`. It tests
+the managed browser's page scripts in a real Chromium: the one in `CHROME_BIN`, or a Chrome or
+Chromium that is installed. Without one, those tests are skipped, except in CI, where they fail.
 
 ### Checking AMOLED black screen on a phone
 
@@ -94,8 +106,10 @@ the result of a swipe. Record the panel with a second camera to catch brief flas
 ## Build from source
 
 Requirements: Go (the version in [`tsfunnel/go.mod`](../tsfunnel/go.mod); older toolchains download it
-automatically), JDK 17, and the Android SDK with `platforms;android-36` and `build-tools;36.0.0` (any
-installed version from 34 up is picked automatically). No Gradle.
+automatically), JDK 25 or newer, and the Android SDK with `platforms;android-36` and `build-tools;36.0.0`
+(newer versions also work). The managed browser's engine is compiled for Java 25; the app's own code stays
+at Java 17. `build.sh` runs the Gradle wrapper, which downloads the right Gradle, the Android plugin and the
+engine (about 43 MB for the shared SDK plus 90 MB per ABI) once and keeps them in `~/.gradle`.
 
 ```bash
 # 1. Test, then cross-compile the embedded server for arm64-v8a with CGO off.
@@ -113,7 +127,8 @@ adb install -r build/droidpod.apk
 
 `build.sh` finds the SDK through `ANDROID_HOME` / `ANDROID_SDK_ROOT` (falling back to
 `~/Library/Android/sdk` on macOS and `~/Android/Sdk` on Linux) and the JDK through `JAVA_HOME` (falling
-back to Homebrew's `openjdk@17` on macOS and the `javac` on your `PATH` elsewhere).
+back to Homebrew's `openjdk@25` on macOS and the `javac` on your `PATH` elsewhere). To check what
+an APK holds, run `python3 scripts/check-apk.py android-app/build/droidpod.apk arm64-v8a`.
 
 **32-bit ARM (`armeabi-v7a`) devices.** For spare phones running a 32-bit Android build, cross-compile
 `tsfunnel` with an Android NDK clang (`android/arm` requires CGO external linking) and pass
@@ -142,13 +157,17 @@ cd ../android-app
 TARGET_ABI=x86_64 ./build.sh
 ```
 
-**Signing.** Without further configuration the APK is signed with a debug key that `build.sh` creates in
+**Signing.** Without further configuration the APK is signed with a debug key that `sign.sh` creates in
 `android-app/debug.keystore`. Android only installs an update over an app signed with the same key, so keep
 that file. To sign with your own key:
 
 ```bash
 KEYSTORE_PATH=/path/to/release.keystore KEYSTORE_PASS=... KEY_ALIAS=... KEY_PASS=... ./build.sh
 ```
+
+`build.sh` does not hand these variables to Gradle. To keep the key out of the build altogether, as
+`release.yml` does, build with `SIGN=no ./build.sh` and sign in a second step with the variables above:
+`./sign.sh build/outputs/apk/release/droidpod-release-unsigned.apk build/droidpod.apk`.
 
 ## Sensitive App Guard
 
@@ -174,8 +193,7 @@ requires one choice for app changes and [rejects a patch](../scripts/release-bum
 that changes recorded tools, MCP resources or capabilities, Android permissions or SDK levels.
 
 [Releases](../.github/workflows/release.yml) run daily at 00:23 UTC when the app changes.
-A batch is minor unless every PR is a patch. Reserve `1.0.0` for stable interfaces tested
-across devices. Major versions require an explicit choice.
+A batch is minor unless every PR is a patch. Major versions require an explicit choice.
 Use the first command to preview the next version. Run the others only at the owner’s request.
 
 ```bash

@@ -54,7 +54,7 @@ final class AccessibilityMonitor {
     static BridgeException disconnected(Context ctx) {
         return BridgeException.notSent("accessibility_disabled", Boolean.FALSE.equals(configured(ctx))
                 ? "The DroidPod accessibility service is not enabled on the phone."
-                : "The DroidPod accessibility service is disconnected. Check phone_status for recovery steps.");
+                : "The DroidPod accessibility service is disconnected. Check status for recovery steps.");
     }
 
     void start() {

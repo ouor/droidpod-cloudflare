@@ -12,7 +12,7 @@ See [product principles](PRODUCT.md#product-principles).
 | Role | Token | Hex | Usage |
 | --- | --- | --- | --- |
 | Ground | `bg` | `#141619` | Root activity window, OAuth page body, input field interiors |
-| Surface | `surface` | `#1C2026` | Primary cards (`Connect`, `Access & Protection`, `Network`, `Notification webhook`, OAuth card) |
+| Surface | `surface` | `#1C2026` | Primary cards (`Connect`, `Access & Protection`, `Network`, `Managed Browser`, `Updates`, `Scripts`, `Display`, `Notification webhook`, OAuth card) |
 | Surface Alt | `surfaceAlt` | `#1E2227` | Top segmented tab track (`Home \| Settings`) |
 | Stroke | `stroke` | `#2A3038` | `1dp` / `1px` card borders and hairline dividers |
 | Control Fill | `button` | `#262C34` | Secondary buttons (`Pause`, `Save`, `Send Test`, `Open App Info`) |
@@ -23,6 +23,7 @@ See [product principles](PRODUCT.md#product-principles).
 | Primary Action | `greenPrimary` | `#1F7A31` | Primary setup CTAs, active `Public Funnel` / `Tailnet Only` toggle, OAuth `Approve and connect` (`#196829` hover) |
 | Live Accent | `green` / `greenText` | `#3FB950` / `#56D364` | Live status indicator dot, live banner title, OAuth input focus ring, switch thumb |
 | Live Surface | `greenSurface` / `greenStroke` | `#16281E` / `#274835` | Tinted `Live` hero status banner |
+| Floating browser preview | `BLUE` / `LIVE` | `#1F6FEB` / `#3888FF` | Idle and active borders on `#0B1220` with `#DBE8FF` host text |
 | Caution / Paused | `amberText` / `amberSurface` / `amberStroke` | `#F0B072` / `#292014` / `#543D1D` | `Paused` banner, Android 13+ restricted-settings guide, OAuth inline error alert |
 | Inline Link | `blue` | `#6CB6FF` | Inline card actions (`Copy`, `New`, `Share`) |
 | Destructive | `red` | `#F87171` | `Revoke All` button label |
@@ -49,6 +50,7 @@ See [product principles](PRODUCT.md#product-principles).
 - **Assets:**
   - Adaptive Icon: `android-app/res/mipmap-anydpi-v26/ic_launcher.xml` & `ic_launcher_round.xml` (`ic_launcher_background.xml` + `mipmap-*/ic_launcher_foreground.png` + Android 13+ `ic_launcher_monochrome.xml`).
   - Legacy Launcher Icons: `android-app/res/mipmap-*/ic_launcher.png` & `ic_launcher_round.png`.
+  - DroidPod Browser: `android-app/res/mipmap-anydpi-v26/ic_browser.xml` uses `ic_browser_globe` for the foreground and monochrome layers.
   - Ongoing Notification Status Icon: `android-app/res/drawable/ic_stat_droidpod.xml` (`24dp` monochrome vector).
   - Browser OAuth Mark: Self-contained inline SVG in `tsfunnel/authorize.go` (`consentBrandMark`).
   - README Mark: `docs/assets/droidpod-icon.png` (`512×512`).

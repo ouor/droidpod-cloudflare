@@ -30,7 +30,15 @@ final class Diagnostics {
             "status", "get_tree", "find", "screenshot", "wait", "click", "type", "clipboard", "scroll",
             "drag", "pinch", "key", "global_action", "open_app", "open_url", "list_apps",
             "get_notifications", "reply_notification", "notification_action", "read_list", "files", "release", "update",
-            "pairing_code", "take_begin", "take_frame", "take_input", "take_idle_end", "take_end")));
+            "pairing_code", "take_begin", "take_frame", "take_input", "take_idle_end", "take_end",
+            "browser_status", "browser_touch", "browser_open", "browser_tabs", "browser_goto", "browser_back", "browser_reload",
+            "browser_resize", "browser_close", "browser_snapshot", "browser_find", "browser_read_field",
+            "browser_click", "browser_type", "browser_scroll", "browser_wait", "browser_screenshot",
+            "browser_evaluate", "browser_cdp",
+            "browser_release", "browser_invite", "browser_invite_end", "browser_owner_status",
+            "browser_owner_invite", "browser_owner_begin", "browser_owner_frame", "browser_owner_tabs", "browser_owner_input",
+            "browser_owner_tab", "browser_owner_disconnect", "browser_owner_return", "browser_owner_end",
+            "browser_revoke")));
     private static final Set<String> KNOWN_PHASES = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
             "none", "steady", "capture", "status")));
     private static final AtomicInteger rpcInFlight = new AtomicInteger();

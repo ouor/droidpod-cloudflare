@@ -152,6 +152,16 @@ final class AndroidStrings implements UiStrings {
             case ALERT_BG_KILL_TITLE: return R.string.alert_bg_kill_title;
             case NOTICE_BG_KILL_LOW_MEMORY: return R.string.notice_bg_kill_low_memory;
             case NOTICE_BG_KILL_GENERIC: return R.string.notice_bg_kill_generic;
+            case BROWSER_STATUS_OFF: return R.string.browser_status_off;
+            case BROWSER_STATUS_FAILED: return R.string.browser_status_failed;
+            case BROWSER_STATUS_IDLE: return R.string.browser_status_idle;
+            case BROWSER_STATUS_KEPT: return R.string.browser_status_kept;
+            case BROWSER_STATUS_LOCKED: return R.string.browser_status_locked;
+            case BROWSER_STATUS_AGENT: return R.string.browser_status_agent;
+            case BROWSER_STATUS_WAITING: return R.string.browser_status_waiting;
+            case BROWSER_STATUS_OWNER: return R.string.browser_status_owner;
+            case BROWSER_STATUS_DISCONNECTED: return R.string.browser_status_disconnected;
+            case BROWSER_STATUS_OWNER_TABS: return R.string.browser_status_owner_tabs;
             case UPDATE_AVAILABLE_TITLE: return R.string.update_available_title;
             case UPDATE_AVAILABLE_DETAIL: return R.string.update_available_detail;
             case UPDATE_DOWNLOADING: return R.string.update_downloading;

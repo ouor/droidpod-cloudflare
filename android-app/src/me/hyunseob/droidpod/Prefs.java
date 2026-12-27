@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
+import me.hyunseob.droidpod.browser.BrowserSessionManager;
 
 /**
  * What the user has set, as it is kept in SharedPreferences, and the values
@@ -49,7 +50,7 @@ final class Prefs {
     static final String KEY_LAST_EXIT_TS = "last_seen_exit_ts";
     /** Whether the app asks GitHub once a day for a newer release, on by default. */
     static final String KEY_UPDATE_CHECKS = "update_checks";
-    /** Whether a paired client with control access may start an update, on by default. */
+    /** Whether any paired client may start an update, on by default. */
     static final String KEY_AGENT_UPDATES = "agent_updates";
     /** What the last check found: a version newer than the app had then, or empty. */
     static final String KEY_UPDATE_LATEST = "update_latest";
@@ -58,6 +59,13 @@ final class Prefs {
     static final String KEY_UPDATE_NOTIFIED = "update_notified";
     /** The version that handed an update to Android's installer, so the next start can say that it worked. */
     static final String KEY_UPDATE_FROM = "update_from";
+    /** The managed browser: site data and owner takeover state, independent of OAuth clients. */
+    private static final String KEY_BROWSER_PROFILE = "browser_profile";
+    private static final String KEY_BROWSER_USED = "browser_used";
+    private static final String KEY_BROWSER_LOCKED = "browser_owner_hold";
+    /** The owner's switch for the managed browser, changed on the phone only. */
+    static final String KEY_BROWSER_SHOW_ON_PHONE = "browser_show_on_phone";
+    private static final String KEY_BROWSER_ENABLED = "browser_enabled";
     private static volatile Pattern pairingCodePattern;
     /** The saved webhook URL and signing secret, blanked out of DroidPod's own screen like the code. */
     private static volatile String[] webhookRedactions = new String[0];
@@ -134,6 +142,43 @@ final class Prefs {
         return MODE_TAILNET.equals(mode) ? MODE_TAILNET : MODE_FUNNEL;
     }
 
+    static BrowserSessionManager.Saved browser(Context ctx) {
+        SharedPreferences sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        return new BrowserSessionManager.Saved(
+                Math.max(1, sp.getInt(KEY_BROWSER_PROFILE, 1)), sp.getBoolean(KEY_BROWSER_USED, false),
+                sp.getBoolean(KEY_BROWSER_LOCKED, TakeControl.browserHeld(ctx)));
+    }
+
+    /** Written before it counts: a lock must not get lost with the process. */
+    static boolean saveBrowser(Context ctx, BrowserSessionManager.Saved saved) {
+        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .remove("browser_client").remove("browser_locked")
+                .putInt(KEY_BROWSER_PROFILE, saved.generation())
+                .putBoolean(KEY_BROWSER_USED, saved.used())
+                .putBoolean(KEY_BROWSER_LOCKED, saved.locked())
+                .commit();
+    }
+
+    static boolean browserShowOnPhone(Context ctx) {
+        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_BROWSER_SHOW_ON_PHONE, true);
+    }
+
+    static void setBrowserShowOnPhone(Context ctx, boolean show) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_BROWSER_SHOW_ON_PHONE, show).apply();
+        BrowserDisplay.refresh();
+    }
+
+    static boolean browserEnabled(Context ctx) {
+        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_BROWSER_ENABLED, true);
+    }
+
+    /** For {@link BrowserRpc#setEnabled}, which also ends what the browser is doing. False when it could not be written. */
+    static boolean setBrowserEnabled(Context ctx, boolean enabled) {
+        boolean saved = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_BROWSER_ENABLED, enabled).commit();
+        BrowserDisplay.refresh();
+        return saved;
+    }
+
     public static boolean isPaused(Context ctx) {
         return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_PAUSED, false);
     }
@@ -165,6 +210,7 @@ final class Prefs {
 
     public static void setSensitiveGuard(Context ctx, boolean enabled) {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_SENSITIVE_GUARD, enabled).apply();
+        BrowserDisplay.guardChanged();
         Log.i(TAG, "sensitive_guard=" + enabled);
     }
 
@@ -181,6 +227,7 @@ final class Prefs {
     static void saveSensitiveApps(Context ctx, SensitiveApps list) {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_GUARD_APPS, list.saved).commit();
         NotificationBridgeService.protectedAppsChanged(ctx);
+        BrowserDisplay.guardChanged();
         PhoneAccessibilityService.clearScreenshotsNow();
         // Numbers only: which apps someone protects says a lot about them.
         Log.i(TAG, "guard_apps added=" + list.added().size() + " allowed=" + list.allowed().size());

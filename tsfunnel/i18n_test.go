@@ -67,7 +67,7 @@ func TestCatalogFallbackAndEscaping(t *testing.T) {
 	if got, want := partial.T("btn_approve"), defaultCatalog.T("btn_approve"); got != want {
 		t.Fatalf("missing key fallback = %q, want %q", got, want)
 	}
-	intro := consentIntroHTML(partial, "<b>Client</b>", scopeFull)
+	intro := consentIntroHTML(partial, "<b>Client</b>")
 	if strings.Contains(intro, "<script>") || strings.Contains(intro, "<b>") {
 		t.Fatalf("expected HTML to be escaped in %q", intro)
 	}

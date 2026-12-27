@@ -1,0 +1,40 @@
+// The Android app as one Gradle module. android-app/build.sh is the way to
+// build it: it picks the JDK, the SDK and Gradle, and signs the result.
+pluginManagement {
+    repositories {
+        exclusiveContent {
+            forRepository { maven { url = 'https://maven.cefrium.com' } }
+            filter { includeGroup 'com.cefrium' }
+        }
+        google()
+        mavenCentral()
+    }
+}
+
+dependencyResolutionManagement {
+    repositoriesMode = RepositoriesMode.FAIL_ON_PROJECT_REPOS
+    repositories {
+        // -PcefriumMirror=<folder>: a local Maven repository with some or all of
+        // the engine's modules, so that a development build does not download
+        // hundreds of MB again. What it does not hold comes from the server.
+        def mirror = providers.gradleProperty('cefriumMirror').orNull
+        def mirrored = mirror == null ? []
+                : (new File(mirror, 'com/cefrium').listFiles() ?: []).findAll { it.directory }*.name
+        if (mirrored) {
+            exclusiveContent {
+                forRepository { maven { url = new File(mirror).toURI() } }
+                filter { mirrored.each { name -> includeModule('com.cefrium', name) } }
+            }
+        }
+        // Each group comes from one place only: nobody can publish a
+        // "com.cefrium" module elsewhere and have it picked up here.
+        maven {
+            url = 'https://maven.cefrium.com'
+            content { includeGroup 'com.cefrium' }
+        }
+        google { content { excludeGroup 'com.cefrium' } }
+        mavenCentral { content { excludeGroup 'com.cefrium' } }
+    }
+}
+
+rootProject.name = 'droidpod'

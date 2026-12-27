@@ -13,7 +13,16 @@
   Keep pointers at shared anchors. Run `git diff --check` and, for [localized copy](TRANSLATING.md),
   `python3 scripts/check-i18n.py`. Match HTML fallback text to English.
 - For MCP changes, follow [API design](docs/development.md#mcp-api-design).
-  Keep the [skill](SKILL.md) body identical to [guide.md](tsfunnel/guides/guide.md).
-  Put migration examples in [caller docs](docs/tools.md#fix-rejected-calls) and the
-  [on-demand resource](tsfunnel/guides/migration.md). The server embeds `tsfunnel/guides/*.md`.
-  Run `(cd tsfunnel && go test ./...)` and check the [release choice](docs/development.md#versions-and-releases).
+  Keep the [skill](SKILL.md) at the repository root for existing installers. Keep its
+  quick start and routing table usable without local files. Edit the topic guides in
+  [references/](references/). Mirror the skill body without YAML in
+  [guide.md](tsfunnel/guides/guide.md) and copy each reference verbatim to
+  `tsfunnel/guides/` under the same name. Only the embedded copies ship in the APK.
+- Register each topic once in [mcp_resources.go](tsfunnel/mcp_resources.go) for both
+  `help` and `resources/read`. Keep the [caller guide](docs/tools.md#workflow-guides)
+  and [contract fixtures](contract/README.md) in sync. Put tool migration examples in
+  [caller docs](docs/tools.md#fix-rejected-calls) and the [appendix](tsfunnel/guides/migration.md)
+  served only with `droidpod://guide`, and keep consent-based 0.x skill refresh instructions in
+  [agent-setup.md](docs/agent-setup.md) and [migration.md](tsfunnel/guides/migration.md).
+  Run `(cd tsfunnel && go test -count=1 ./...)`
+  to check mirrors and routing. Check the [release choice](docs/development.md#versions-and-releases).

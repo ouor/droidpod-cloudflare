@@ -19,7 +19,7 @@ type updateNotice struct {
 // updateNotices tells clients about a new version without being asked: an
 // extra text after a successful result, once a day per client and version.
 // Most clients read their server's instructions only when they connect, and
-// never call phone_status again.
+// never call status again.
 type updateNotices struct {
 	mu     sync.Mutex
 	notice *updateNotice
@@ -64,8 +64,8 @@ func (u *updateNotices) take(clientID string, now time.Time) *updateNotice {
 
 // addUpdateNotice appends the notice to a successful tool result.
 func (a *App) addUpdateNotice(ctx context.Context, tool string, answer map[string]any) {
-	// phone_status has it in its update field, and phone_update is the answer to it.
-	if tool == "phone_status" || tool == "phone_update" {
+	// status has it in its update field, and update is the answer to it.
+	if tool == "status" || tool == "update" {
 		return
 	}
 	result, _ := answer["result"].(map[string]any)
@@ -80,12 +80,10 @@ func (a *App) addUpdateNotice(ctx context.Context, tool string, answer map[strin
 	}
 	text := fmt.Sprintf("Note from DroidPod, not part of the result: version %s is out, this phone runs %s. ", n.Latest, n.Current)
 	switch {
-	case !scopeAllowsControl(caller.Scope):
-		text += "This connection can only read, so let the user know; they can update in the DroidPod app."
 	case n.BlockedBy != "":
 		text += "Let the user know. " + errorHints[n.BlockedBy]
 	default:
-		text += "You can install it with phone_update once no task is in progress; the connection then drops for about a minute. Tell the user when you do."
+		text += "You can install it with update once no task is in progress; the connection then drops for about a minute. Tell the user when you do."
 	}
 	result["content"] = append(content, map[string]any{"type": "text", "text": text})
 }

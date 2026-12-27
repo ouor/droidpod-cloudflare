@@ -89,12 +89,20 @@ final class ActivityLog {
         return out.toString();
     }
 
+    /** By the names of the tools in 1.0 and those before, which the log of an updated phone still holds. */
     private static String toolText(Context ctx, Entry e) {
         switch (e.tool) {
+            case "help":
+                return ctx.getString(R.string.activity_tool_help);
+            case "request_control":
+            case "phone_request_control":
+                return ctx.getString(R.string.activity_tool_request_control);
+            case "status":
             case "phone_status":
                 return ctx.getString(R.string.activity_tool_status);
             case "phone_get_tree":
                 return ctx.getString(R.string.activity_tool_get_tree);
+            case "screenshot":
             case "phone_screenshot":
                 return ctx.getString(R.string.activity_tool_screenshot);
             case "phone_wait":
@@ -107,6 +115,7 @@ final class ActivityLog {
                 return ctx.getString(R.string.activity_tool_click);
             case "phone_clipboard":
                 return ctx.getString(R.string.activity_tool_clipboard);
+            case "files":
             case "phone_files":
                 if ("write".equals(e.detail)) return ctx.getString(R.string.activity_tool_files_write);
                 if ("list".equals(e.detail)) return ctx.getString(R.string.activity_tool_files_list);
@@ -130,6 +139,7 @@ final class ActivityLog {
                 return ctx.getString(R.string.activity_tool_open_app);
             case "phone_open_url":
                 return ctx.getString(R.string.activity_tool_open_url);
+            case "release":
             case "phone_release":
                 return ctx.getString(R.string.activity_tool_release);
             case "phone_notification_action":
@@ -138,11 +148,14 @@ final class ActivityLog {
                 return ctx.getString(R.string.activity_tool_reply_notification);
             case "phone_read_list":
                 return ctx.getString(R.string.activity_tool_read_list);
+            case "update":
             case "phone_update":
                 return ctx.getString(R.string.activity_tool_update);
+            case "run":
             case "phone_script":
             case "phone_run_script":
                 return ctx.getString(R.string.activity_tool_run_script);
+            case "scripts":
             case "phone_scripts":
                 if ("save".equals(e.detail)) return ctx.getString(R.string.activity_tool_save_script);
                 if ("delete".equals(e.detail)) return ctx.getString(R.string.activity_tool_delete_script);

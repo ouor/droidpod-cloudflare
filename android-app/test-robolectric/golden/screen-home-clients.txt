@@ -18,6 +18,7 @@ ScrollView
               Text "Live · Public Funnel" color=#FF56D364 size=16
             Text "2 clients · TLS active" color=#FF9AA4B0 size=13 top=3
           Button "Pause" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
+        Button "Open browser" color=#FFFFFFFF size=13 highlighted bg=#FF1F7A31 pad=14,0,14,0 top=12 tappable
         LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=14
           LinearLayout
             Text "Pairing code" color=#FF9AA4B0 size=13
@@ -60,7 +61,7 @@ ScrollView
           LinearLayout top=14
             LinearLayout
               Text "Protect sensitive apps" color=#FFF1F3F5 size=14
-              Text "Only apps you select are protected" color=#FF9AA4B0 size=12 top=2
+              Text "Only selected apps are protected. Turning this off also lets paired agents paste sensitive clipboard items into password fields." color=#FF9AA4B0 size=12 top=2
             Switch "" color=#FFFFFFFF size=14 on desc="Protect sensitive apps"
           LinearLayout top=10
             LinearLayout
@@ -89,9 +90,9 @@ ScrollView
 > tap "Copy" (2 of 2)
   clipboard: "MCP URL" = "https://droidpod.tail1234.ts.net/mcp"
 > tap "Copy setup prompt"
-  clipboard: "Agent prompt" = "Help me connect my Android phone via DroidPod at https://droidpod.tail1234.ts.net/mcp using Streamable HTTP and OAuth (guide: https://hyunseob.github.io/droidpod/agent-setup.md). If there is no MCP connector menu or it fails, do not stop just because that menu is missing: check whether your shell or HTTP tool (such as curl or Python) can send HTTPS requests and save tokens privately in a workspace file (never in chat or logs), and if so use RFC 8628 Device Flow (register for urn:ietf:params:oauth:grant-type:device_code, request phone:read phone:control without a localhost callback, show the request code and verification link, poll for approval) to call MCP directly. Only if neither route works, guide me through connector settings and report which step failed. I will enter the pairing code only on the DroidPod consent page. Once authorized, call phone_status and report any setup issues. If phone_status succeeds and you support skills, offer to install the optional DroidPod skill (https://raw.githubusercontent.com/HyunSeob/droidpod/main/SKILL.md) once. Install it only with my explicit consent."
+  clipboard: "Agent prompt" = "Help me connect my Android phone via DroidPod at https://droidpod.tail1234.ts.net/mcp using Streamable HTTP and OAuth (guide: https://hyunseob.github.io/droidpod/agent-setup.md). If there is no MCP connector menu or it fails, do not stop just because that menu is missing: check whether your shell or HTTP tool (such as curl or Python) can send HTTPS requests and save tokens privately in a workspace file (never in chat or logs), and if so use RFC 8628 Device Flow (register for urn:ietf:params:oauth:grant-type:device_code, request droidpod without a localhost callback, show the request code and verification link, poll for approval) to call MCP directly. Only if neither route works, guide me through connector settings and report which step failed. I will enter the pairing code only on the DroidPod consent page. Once authorized, call status and report any setup issues. If status succeeds and you support skills, offer to install the optional DroidPod skill (https://raw.githubusercontent.com/HyunSeob/droidpod/main/SKILL.md) once. Install it only with my explicit consent."
 > tap "Copy first prompt"
-  clipboard: "Agent prompt" = "Call phone_status to check my Android phone. If phone_status succeeds and you support skills, offer to install the optional DroidPod skill (https://raw.githubusercontent.com/HyunSeob/droidpod/main/SKILL.md) once. Install it only with my explicit consent. Based on my goals, suggest three useful tasks you can do with it. Offer a Calculator demo. Wait for me to choose."
+  clipboard: "Agent prompt" = "Call status to check my Android phone. If status succeeds and you support skills, offer to install the optional DroidPod skill (https://raw.githubusercontent.com/HyunSeob/droidpod/main/SKILL.md) once. Install it only with my explicit consent. Based on my goals, suggest three useful tasks you can do with it. Offer a Calculator demo. Wait for me to choose."
 > tap "Share"
   opens: android.intent.action.CHOOSER android.intent.extra.INTENT={android.intent.action.SEND type=text/plain android.intent.extra.TEXT="https://droidpod.tail1234.ts.net/mcp"} android.intent.extra.TITLE="Share MCP URL"
 > tap "Revoke Claude"
@@ -237,14 +238,14 @@ ScrollView
   pref sensitive_guard: null -> false
   toast: "App guard disabled."
 == guard off (changes)
-                Text "Only apps you select are protected" color=#FF9AA4B0 size=12 top=2
+                Text "Only selected apps are protected. Turning this off also lets paired agents paste sensitive clipboard items into password fields." color=#FF9AA4B0 size=12 top=2
 -             Switch "" color=#FFFFFFFF size=14 on desc="Protect sensitive apps"
 +             Switch "" color=#FFFFFFFF size=14 off desc="Protect sensitive apps"
 > tap "Protect sensitive apps"
   pref sensitive_guard: false -> true
   toast: "App guard enabled."
 == guard on (changes)
-                Text "Only apps you select are protected" color=#FF9AA4B0 size=12 top=2
+                Text "Only selected apps are protected. Turning this off also lets paired agents paste sensitive clipboard items into password fields." color=#FF9AA4B0 size=12 top=2
 -             Switch "" color=#FFFFFFFF size=14 off desc="Protect sensitive apps"
 +             Switch "" color=#FFFFFFFF size=14 on desc="Protect sensitive apps"
 > tap "Control indicator"

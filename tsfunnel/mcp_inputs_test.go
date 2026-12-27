@@ -139,7 +139,7 @@ func exerciseOptions(t *testing.T, s, m map[string]any, check func(map[string]an
 }
 
 func TestUnexpectedActionOptions(t *testing.T) {
-	pe := validateToolArgs("phone_files", map[string]any{"action": "get", "file_id": "file_a", "location": "inbox", "limit": 20})
+	pe := validateToolArgs("files", map[string]any{"action": "get", "file_id": "file_a", "location": "inbox", "limit": 20})
 	if pe == nil || pe.Msg != "get does not take limit, location." {
 		t.Fatalf("expected only the supplied conflicting options, got %v", pe)
 	}
@@ -168,8 +168,8 @@ func TestMalformedCallsNeverDispatch(t *testing.T) {
 			t.Errorf("%s %v: %s", tc.Name, tc.Args, text)
 		}
 	}
-	if len(b.list()) != 0 || len(app.approvals) != 0 || app.lease.snapshot(fullCaller.ClientID) != nil {
-		t.Fatalf("invalid call reached phone, approval or lease: %v", b.list())
+	if len(b.list()) != 0 || app.lease.snapshot(fullCaller.ClientID) != nil {
+		t.Fatalf("invalid call reached phone or lease: %v", b.list())
 	}
 }
 
@@ -177,11 +177,13 @@ func TestScriptOptionContract(t *testing.T) {
 	app, b := newScriptApp(t, nil)
 	out := runTestScript(t, app, fullCaller, `
  var calls=[
- ()=>status(null),()=>read({max_nodes:9}),()=>find("x",{max:201}),()=>find({text:"x",index:null}),
+ ()=>read({max_nodes:9}),()=>find("x",{max:201}),()=>find({text:"x",index:null}),
  ()=>click({target:{text:"x",within:{desc:null}}}),()=>type(null,{submit:true}),
  ()=>scroll(null),()=>drag({from:"a",to:"b",hold_ms:null}),()=>pinch(null,{scale:2}),
  ()=>key("enter",{repeat:0}),()=>wait("ok",{timeout_ms:null}),()=>globalAction("back",null),
  ()=>openApp("app",{timeout_ms:10001}),()=>openUrl("https://example.org",{wait_package:null}),
+ ()=>notificationAction(),()=>notificationAction({}),()=>notificationAction({action_key:1}),
+ ()=>notificationAction({action_key:" "}),()=>notificationAction({action_key:"k",index:0}),
  ()=>notificationAction({action_key:null}),()=>notificationAction({action_key:"k"},{}),
  ()=>apps(null),()=>notifications({limit:0}),()=>replyNotification({message:"hi",reply_key:"k",operation_id:null}),
  ()=>readList({group_selector:null}),()=>readField("x",null),()=>readField("x",{index:null}),
@@ -189,7 +191,7 @@ func TestScriptOptionContract(t *testing.T) {
  ()=>sleep(null),()=>sleep(5001),()=>read({}, {bogus:true}),()=>click(2147483648),
  ()=>click({text:"ok",get index(){throw Error("must not execute")}})
  ];
- for (var i=0;i<calls.length;i++){try{calls[i]()}catch(e){if(e.code==="invalid_args")continue;throw e}throw Error("accepted "+i)}
+ for (var i=0;i<calls.length;i++){try{calls[i]!()}catch (e:any){if(e.code==="invalid_args")continue;throw e}throw Error("accepted "+i)}
  sleep(0);
  return args;
  `, map[string]any{"timeout_ms": nil, "custom": []any{nil, false, "", 0}})
@@ -200,19 +202,19 @@ func TestScriptOptionContract(t *testing.T) {
 }
 
 func TestInputStringLimits(t *testing.T) {
-	args := map[string]any{"action": "save", "name": strings.Repeat("a", 64), "code": strings.Repeat("é", 16384), "description": strings.Repeat("😀", 500)}
-	if pe := validateToolArgs("phone_scripts", args); pe != nil {
+	args := map[string]any{"target": "phone", "action": "save", "name": strings.Repeat("a", 64), "code": strings.Repeat("é", 16384), "description": strings.Repeat("😀", 500)}
+	if pe := validateToolArgs("scripts", args); pe != nil {
 		t.Fatal(pe)
 	}
 	for k, v := range args {
 		bad := maps.Clone(args)
 		bad[k] = v.(string) + "a"
-		if validateToolArgs("phone_scripts", bad) == nil {
+		if validateToolArgs("scripts", bad) == nil {
 			t.Errorf("oversize %s", k)
 		}
 	}
 	for _, n := range []int{250, 251} {
-		if (validateToolArgs("phone_wait", map[string]any{"text_regex": strings.Repeat("😀", n)}) == nil) != (n == 250) {
+		if (validateToolArgs("wait", map[string]any{"text_regex": strings.Repeat("😀", n)}) == nil) != (n == 250) {
 			t.Errorf("UTF-16 length %d", 2*n)
 		}
 	}
@@ -229,12 +231,12 @@ func TestWireIntegerPrecision(t *testing.T) {
 		if err := decodeMCP([]byte(`{"text":"A","timeout_ms":`+tc.literal+`}`), &args); err != nil {
 			t.Fatal(err)
 		}
-		if (validateToolArgs("phone_wait", args) == nil) != tc.valid {
+		if (validateToolArgs("wait", args) == nil) != tc.valid {
 			t.Errorf("timeout_ms = %s", tc.literal)
 		}
 	}
 	var batch []map[string]any
-	if err := decodeMCP([]byte(`[{"node_id":1001.00000000000001}]`), &batch); err != nil || validateToolArgs("phone_click", batch[0]) == nil {
+	if err := decodeMCP([]byte(`[{"node_id":1001.00000000000001}]`), &batch); err != nil || validateToolArgs("click", batch[0]) == nil {
 		t.Fatalf("rounded node: %v %v", batch, err)
 	}
 	if decodeMCP([]byte(`[] {}`), &batch) == nil {
@@ -244,15 +246,6 @@ func TestWireIntegerPrecision(t *testing.T) {
 
 func TestPhoneAndScriptDefaults(t *testing.T) {
 	app, b := newScriptApp(t, nil)
-	for _, name := range []string{"phone_get_tree", "phone_wait"} {
-		args := map[string]any{}
-		if name == "phone_wait" {
-			args["text"] = "Ready"
-		}
-		if text, failed := callTool(t, app, context.Background(), name, args); failed {
-			t.Fatal(text)
-		}
-	}
 	out := runTestScript(t, app, fullCaller, `
  read();wait("Ready");read({format:"compact",only_interactive:false});
  wait("Ready",{timeout_ms:0,return_tree:true});type("",{append:false});
@@ -263,9 +256,9 @@ func TestPhoneAndScriptDefaults(t *testing.T) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	p := b.params
-	if len(p) != 7 || len(p[0]) != 0 || len(p[1]) != 1 || p[2]["format"] != "json" || p[3]["return_tree"] != false ||
-		p[4]["format"] != "compact" || p[4]["only_interactive"] != false || p[5]["timeout_ms"] != float64(0) ||
-		p[5]["return_tree"] != true || p[6]["text"] != "" || p[6]["append"] != false {
+	if len(p) != 5 || p[0]["format"] != "json" || p[1]["return_tree"] != false ||
+		p[2]["format"] != "compact" || p[2]["only_interactive"] != false || p[3]["timeout_ms"] != float64(0) ||
+		p[3]["return_tree"] != true || p[4]["text"] != "" || p[4]["append"] != false {
 		t.Fatalf("omission or explicit options changed: %v", p)
 	}
 }
@@ -293,7 +286,7 @@ func TestScriptInvalidOptionsNeverReachPhone(t *testing.T) {
 		`readField("x",new Uint8Array(0))`, `readField("x",{index:undefined})`,
 		`readField("x",{get index(){click("unexpected");return 0}})`,
 		`readField("x",Object.defineProperty({},"index",{get(){click("unexpected")}}))`,
-		`readField("x",new Proxy({},{getPrototypeOf(){click("unexpected")}}))`,
+		`readField("x",new Proxy({},{getPrototypeOf(){click("unexpected"); return null}}))`,
 	} {
 		t.Run(expr, func(t *testing.T) {
 			out := runTestScript(t, app, fullCaller, expr, nil)
@@ -327,16 +320,16 @@ func TestInputCorrectionsWithoutResources(t *testing.T) {
 		args map[string]any
 		want string
 	}{
-		{"phone_script", map[string]any{"code": "return 1", "timeout_ms": nil}, "timeout_ms does not accept null. Omit it to run without a deadline."},
-		{"phone_run_script", map[string]any{"name": "sync", "timeout_ms": nil}, "timeout_ms does not accept null. Omit it to run without a deadline."},
-		{"phone_script", map[string]any{"code": "return 1", "args": nil}, "Omit args for an empty object."},
-		{"phone_wait", map[string]any{"text": "Ready", "timeout_ms": nil}, "timeout_ms must be an integer. If unused, omit this key"},
-		{"phone_click", map[string]any{"target": map[string]any{"text": "Next", "index": nil}}, "target.index must be an integer. If unused, omit this key"},
-		{"phone_script", map[string]any{"code": nil}, "code must be a string."},
-		{"phone_script", map[string]any{"code": "return 1", "timeout_ms": 0}, "integer range 1 to"},
-		{"phone_status", map[string]any{"extra": true}, "Unknown argument"},
+		{"run", map[string]any{"code": "return 1", "timeout_ms": nil}, "timeout_ms does not accept null. Omit it to run without a deadline."},
+		{"run", map[string]any{"name": "sync", "timeout_ms": nil}, "timeout_ms does not accept null. Omit it to run without a deadline."},
+		{"run", map[string]any{"code": "return 1", "args": nil}, "Omit args for an empty object."},
+		{"wait", map[string]any{"text": "Ready", "timeout_ms": nil}, "timeout_ms must be an integer. If unused, omit this key"},
+		{"click", map[string]any{"target": map[string]any{"text": "Next", "index": nil}}, "target.index must be an integer. If unused, omit this key"},
+		{"run", map[string]any{"code": nil}, "code must be a string. If unused"},
+		{"run", map[string]any{"code": "return 1", "timeout_ms": 0}, "integer range 1 to"},
+		{"status", map[string]any{"extra": true}, "Unknown argument"},
 	} {
-		msg, failed := callTool(t, app, ctx, tc.name, tc.args)
+		msg, failed := callAction(t, app, ctx, tc.name, tc.args)
 		reply := decode(t, msg)
 		hint, _ := reply["hint"].(string)
 		if !failed || reply["error_code"] != "invalid_args" || !strings.Contains(msg, tc.want) ||
@@ -346,10 +339,10 @@ func TestInputCorrectionsWithoutResources(t *testing.T) {
 			t.Errorf("%s %v: %s", tc.name, tc.args, msg)
 		}
 	}
-	if len(bridge.list()) != 0 || len(app.approvals) != 0 {
-		t.Fatal("invalid call requested approval or reached the phone")
+	if len(bridge.list()) != 0 {
+		t.Fatal("invalid call reached the phone")
 	}
-	msg, failed := callTool(t, app, ctx, "phone_status", map[string]any{})
+	msg, failed := callTool(t, app, ctx, "status", map[string]any{})
 	if failed || strings.Contains(msg, "migration") || strings.Contains(msg, "Omit unused") {
 		t.Fatalf("unexpected status response: %s", msg)
 	}

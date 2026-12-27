@@ -1,7 +1,18 @@
 ## Input migration
 
-Use `tools/list` for exact option types and limits. Omit unused keys, including nested ones. For a call without options, omit `arguments` or send `{}`. Sending `"arguments":null` fails. Replace `{"name":"sync","timeout_ms":null}` with `{"name":"sync"}` for a saved script without a deadline. A positive integer sets a deadline. Only waits and app launches accept a zero timeout for an immediate check. Null is valid inside the script's `args` object. Keep meaningful values such as `index:0`, `return_tree:false` and `text:""` to clear a field.
+DroidPod 1.0 replaces the entire 0.x catalog. A `legacy_tool` response means nothing ran. Refresh `tools/list` and call `help`. Do not replay the old payload. If the client has a local 0.x `droidpod/SKILL.md`, ask the owner before replacing it with the [current 1.0 skill](https://raw.githubusercontent.com/HyunSeob/droidpod/main/SKILL.md). Updating the phone leaves the local copy unchanged.
 
-Send only keys for the selected mode. For a single downward scroll use `{}` and leave out `max_scrolls` and `exact`. Use one `#` prefix for a resource ID, as in `within:"#list"`. A second `#` belongs to the ID. Blank selectors, including strings made only of invisible spaces or U+0085, fail.
+| Old call | Replacement |
+| --- | --- |
+| `phone_status`, `phone_update`, `phone_files` | `status`, `update`, `files` |
+| `phone_screenshot`, `phone_request_control`, `phone_release` | `screenshot`, `request_control`, `release` with `target:"phone"` |
+| `phone_script` or `phone_run_script` | `run` with `code` and `target` or a saved `name` |
+| `phone_scripts` | `scripts` for list, get, save and delete |
+| `phone_get_tree` or `phone_click` | `run` with `target:"phone"` and `return phone.read()` or `return phone.click("Send")` |
+| `phone_list_apps` or `phone_notifications` | `return phone.apps()` or `return phone.notifications()` in a phone run |
 
-In scripts, use plain options such as `scroll({direction:"up"})`. If a target or stop condition is `undefined`, stop and check the source of the value. Removing that condition could select a different control. On `invalid_args`, check for earlier inputs before retrying. See **Options and migration** in `droidpod://script-api`.
+Use `phone.notificationAction({action_key:args.key})` in a phone run for the former `phone_notification_action`. Read the current button with `phone.notifications()` first.
+
+Other phone inputs use camelCase methods such as `phone.openApp`, `phone.globalAction` and `phone.replyNotification`. Get the exact signature from `help`. Collect images separately with `screenshot`. Remove old bare function calls. Omit unused options and never supply `undefined` as a selector. Use positive `timeout_ms` for a run deadline.
+
+A `legacy_script` stays readable through `scripts`. Get the original source, rewrite and review it, then explicitly save the checked version with its target and argument fields. For a required string named `label` use `"args_schema":{"label":{"type":"string"}}`. An omitted schema means no saved arguments. Pairing and refresh grant all tools. Omit old scope selectors and script approval IDs.

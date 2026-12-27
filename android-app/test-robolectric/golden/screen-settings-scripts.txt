@@ -1,14 +1,12 @@
 > open the app
   starts service: .BridgeService
 > tap "Settings"
-> tsfunnel reports the policy and two saved scripts
+> tsfunnel reports two saved scripts
   state controlCheckedAt: 0 -> recorded
   state controlOkAt: 0 -> recorded
   state controlResult: null -> "ok"
   state ownerSessionCount: -1 -> 0
-  state scriptPolicy: "" -> "run_approve_save"
-  state effectiveScriptPolicy: "" -> "run_approve_save"
-  state savedScripts: [] -> [daily-total|approved|enabled|runs=3|hash=d41y0000, tidy|unapproved|disabled|runs=0|hash=71d10000]
+  state savedScripts: [] -> [daily-total|runs=3|hash=d41y0000, tidy|runs=0|hash=71d10000]
   sent to tsfunnel: GET /control/status
 == Settings, scripts listed
 ScrollView
@@ -69,26 +67,42 @@ ScrollView
             Button "Send Test" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
           Text "Off. Add a URL to push new notifications as they arrive." color=#FF9AA4B0 size=12 top=10
         LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=14
-          LinearLayout
-            Text "Scripts" color=#FFF1F3F5 size=16
-            Text "Run freely, approve saves" color=#FF56D364 size=12
-          Text "AI clients can run JavaScript on the phone in one call and save scripts to run again. The policy decides what needs your approval; a request you must approve opens as a link the client gives you." color=#FF9AA4B0 size=12 top=4
+          Text "Managed Browser" color=#FFF1F3F5 size=16
+          Text "Paired clients share this browser and its signed-in sites, one task at a time. It works with the screen off. Scripts previously run in an existing tab may still observe your input. Open a fresh tab before entering passwords or sensitive codes." color=#FF9AA4B0 size=12 top=4
+          LinearLayout top=14
+            LinearLayout
+              Text "Let agents use the browser" color=#FFF1F3F5 size=14
+              Text "Switching it off closes every tab at once. It can only be switched on again here." color=#FF9AA4B0 size=12 top=2
+            Switch "" color=#FFFFFFFF size=14 on desc="Let agents use the browser"
           LinearLayout top=10
             LinearLayout
-              Text "Policy" color=#FFF1F3F5 size=14
-              Text "Run freely, approve saves" color=#FF9AA4B0 size=12 top=2
-            Text "Change" color=#FF56D364 size=13 pad=10,8,2,8 tappable
-          Text "Clients may run one-off scripts. Saving or deleting a script asks you first." color=#FF8B96A3 size=12 top=2
+              Text "Floating browser preview" color=#FFF1F3F5 size=14
+              Text "Watch agent tasks in a small window. Tap to open full screen or drag to move it." color=#FF9AA4B0 size=12 top=2
+            Switch "" color=#FFFFFFFF size=14 on desc="Floating browser preview"
+          Button "Open browser" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 top=10 tappable
+          LinearLayout top=14
+            LinearLayout
+              Text "Status" color=#FFF1F3F5 size=14
+              Text "Not in use" color=#FF9AA4B0 size=12 top=2
+          View bg=#FF2A3038 top=14
+          LinearLayout top=14
+            LinearLayout
+              Text "Open-source licenses" color=#FFF1F3F5 size=14
+              Text "The browser runs on Cefrium (LGPL-3.0-or-later), which includes CEF and Chromium (BSD-3-Clause)." color=#FF9AA4B0 size=12 top=2
+            Text "View" color=#FF56D364 size=13 pad=10,8,2,8 tappable
+        LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=14
+          Text "Scripts" color=#FFF1F3F5 size=16
+          Text "Paired clients can run, save and delete TypeScript scripts. DroidPod checks types before each run and save. Tap a saved script to inspect or delete it." color=#FF9AA4B0 size=12 top=4
           Text "Stop all running scripts" color=#FFF0B072 size=13 pad=10,8,2,8 top=6 tappable
           LinearLayout bg=#FF141619 stroke=#FF2A3038/1 top=12
-            LinearLayout desc="daily-total. Approved · Runs: 3 · By Claude" pad=12,10,12,10 tappable
+            LinearLayout desc="daily-total. Runs: 3 · By Claude" pad=12,10,12,10 tappable
               Text "daily-total" color=#FFF1F3F5 size=14
               Text "Reads the card total" color=#FF9AA4B0 size=12 top=2
-              Text "Approved · Runs: 3 · By Claude" color=#FF56D364 size=12 top=2
+              Text "Runs: 3 · By Claude" color=#FF9AA4B0 size=12 top=2
             View bg=#FF2A3038
-            LinearLayout desc="tidy. Not approved · Disabled · Runs: 0" pad=12,10,12,10 tappable
-              Text "tidy" color=#FF9AA4B0 size=14
-              Text "Not approved · Disabled · Runs: 0" color=#FFF0B072 size=12 top=2
+            LinearLayout desc="tidy. Runs: 0" pad=12,10,12,10 tappable
+              Text "tidy" color=#FFF1F3F5 size=14
+              Text "Runs: 0" color=#FF9AA4B0 size=12 top=2
         LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=14
           Text "Updates" color=#FFF1F3F5 size=16
           LinearLayout top=14
@@ -106,7 +120,7 @@ ScrollView
           LinearLayout top=14
             LinearLayout
               Text "Let agents update DroidPod" color=#FFF1F3F5 size=14
-              Text "An agent that may control the phone hears about a new version and can install it. It always gets the latest official release and cannot pick another file." color=#FF9AA4B0 size=12 top=2
+              Text "Any paired agent can check for updates and install the latest official release. It cannot choose another file." color=#FF9AA4B0 size=12 top=2
             Switch "" color=#FFFFFFFF size=14 on desc="Let agents update DroidPod"
         LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=14
           LinearLayout tappable
@@ -117,111 +131,37 @@ ScrollView
   toast: "Stop requested for all running scripts"
   sent to tsfunnel: POST /control/script-stop {}
 > only running scripts stop
-== policy stays unchanged (changes)
+== saved scripts stay (changes)
 (nothing changed)
 > tap "Stop all running scripts"
   toast: "No scripts are running"
   sent to tsfunnel: POST /control/script-stop {}
 > nothing is running
-> tap "Change"
-  dialog: "Script policy" / "" [Cancel | ]
-> pick "Saved scripts only" in the dialog
-> the choice is applied
-  state scriptPolicy: "run_approve_save" -> "saved_only"
-  state effectiveScriptPolicy: "run_approve_save" -> "saved_only"
-  toast: "Script policy: Saved scripts only"
-  sent to tsfunnel: POST /control/script-policy {"clear_temp":false,"policy":"saved_only"}
-  sent to tsfunnel: GET /control/status
-== policy narrowed (changes)
-              Text "Scripts" color=#FFF1F3F5 size=16
--             Text "Run freely, approve saves" color=#FF56D364 size=12
-+             Text "Saved scripts only" color=#FF56D364 size=12
-  ...
-                Text "Policy" color=#FFF1F3F5 size=14
--               Text "Run freely, approve saves" color=#FF9AA4B0 size=12 top=2
-+               Text "Saved scripts only" color=#FF9AA4B0 size=12 top=2
-  ...
-              Text "Change" color=#FF56D364 size=13 pad=10,8,2,8 tappable
--           Text "Clients may run one-off scripts. Saving or deleting a script asks you first." color=#FF8B96A3 size=12 top=2
-+           Text "Only saved scripts you approved run. Anything else asks you first." color=#FF8B96A3 size=12 top=2
-> tap "Change"
-  dialog: "Script policy" / "" [Cancel | ]
-> pick "Full access" in the dialog
-> the choice is applied
-  dialog: "Allow full script access?" / "Paired clients will run and save scripts without asking you. A script can do anything a client can do step by step, only faster." [Cancel | Allow]
-== full access asks first (changes)
-(nothing changed)
-> dismiss the dialog ("Cancel")
-== and nothing changes when cancelled (changes)
-(nothing changed)
-> state: a client was given temporary full access
-  state effectiveScriptPolicy: "saved_only" -> "full"
-  state tempPolicyUntil: 0 -> 4102444800000
-== the temporary elevation and its end (changes)
-              Text "Scripts" color=#FFF1F3F5 size=16
--             Text "Saved scripts only" color=#FF56D364 size=12
-+             Text "Full access" color=#FFF0B072 size=12
-  ...
-            Text "Only saved scripts you approved run. Anything else asks you first." color=#FF8B96A3 size=12 top=2
-+           LinearLayout bg=#FF292014 stroke=#FF543D1D/1 pad=12,4,8,4 top=10
-+             Text "Full access until 12:00 AM" color=#FFF0B072 size=12
-+             Text "End now" color=#FFF0B072 size=13 pad=10,8,2,8 tappable
-> tap "End now"
-  state effectiveScriptPolicy: "full" -> "saved_only"
-  state tempPolicyUntil: 4102444800000 -> 0
-  toast: "Temporary full access ended."
-  sent to tsfunnel: POST /control/script-policy {"clear_temp":true}
-  sent to tsfunnel: GET /control/status
-> tsfunnel ends it
-== temporary access ended (changes)
-              Text "Scripts" color=#FFF1F3F5 size=16
--             Text "Full access" color=#FFF0B072 size=12
-+             Text "Saved scripts only" color=#FF56D364 size=12
-  ...
-            Text "Only saved scripts you approved run. Anything else asks you first." color=#FF8B96A3 size=12 top=2
--           LinearLayout bg=#FF292014 stroke=#FF543D1D/1 pad=12,4,8,4 top=10
--             Text "Full access until 12:00 AM" color=#FFF0B072 size=12
--             Text "End now" color=#FFF0B072 size=13 pad=10,8,2,8 tappable
 > tap "tidy"
-  dialog: "tidy" / "" [Delete | Approve]
+  dialog: "tidy" / "" [Delete | Cancel]
   sent to tsfunnel: POST /control/script-get {"name":"tidy"}
 > the code cannot be read
-== Approve stays off without the code (changes)
+== Delete stays off without the code (changes)
 (nothing changed)
 > tap "tidy"
-  dialog: "tidy" / "" [Delete | Approve]
+  dialog: "tidy" / "" [Delete | Cancel]
   sent to tsfunnel: POST /control/script-get {"name":"tidy"}
 > the new code arrives
-== Approve on once the code is shown (changes)
+== Delete available once the code is shown (changes)
 (nothing changed)
-> confirm the dialog ("Approve")
+> dismiss the dialog ("Delete")
+  dialog: "Delete tidy?" / "Clients will no longer be able to run it." [Cancel | Delete]
+== delete asks first (changes)
+(nothing changed)
+> confirm the dialog ("Delete")
   toast: "The script changed since it was shown. Open it again and read the new code first."
-  sent to tsfunnel: POST /control/script-update {"name":"tidy","code_hash":"71d1c4a6","approved":true}
+  sent to tsfunnel: POST /control/script-delete {"name":"tidy","code_hash":"71d1c4a6"}
   sent to tsfunnel: GET /control/status
-> tsfunnel refuses: the code changed
-== nothing approved (changes)
+> tsfunnel refuses the stale hash
+== nothing deleted (changes)
 (nothing changed)
-> tap "tidy"
-  dialog: "tidy" / "" [Delete | Approve]
-  sent to tsfunnel: POST /control/script-get {"name":"tidy"}
-> the code arrives
-== a script opened (changes)
-(nothing changed)
-> confirm the dialog ("Approve")
-  state savedScripts: [daily-total|approved|enabled|runs=3|hash=d41y0000, tidy|unapproved|disabled|runs=0|hash=71d10000] -> [daily-total|approved|enabled|runs=3|hash=d41y0000, tidy|approved|disabled|runs=0|hash=71d10000]
-  sent to tsfunnel: POST /control/script-update {"name":"tidy","code_hash":"71d10000","approved":true}
-  sent to tsfunnel: GET /control/status
-> tsfunnel approves it
-== approved on the phone (changes)
-              View bg=#FF2A3038
--             LinearLayout desc="tidy. Not approved · Disabled · Runs: 0" pad=12,10,12,10 tappable
-+             LinearLayout desc="tidy. Approved · Disabled · Runs: 0" pad=12,10,12,10 tappable
-  ...
-                Text "tidy" color=#FF9AA4B0 size=14
--               Text "Not approved · Disabled · Runs: 0" color=#FFF0B072 size=12 top=2
-+               Text "Approved · Disabled · Runs: 0" color=#FF56D364 size=12 top=2
 > tap "daily-total"
-  dialog: "daily-total" / "" [Delete | Withdraw approval]
+  dialog: "daily-total" / "" [Delete | Cancel]
   sent to tsfunnel: POST /control/script-get {"name":"daily-total"}
 > the code arrives
 > dismiss the dialog ("Delete")
@@ -229,15 +169,15 @@ ScrollView
 == delete asks first (changes)
 (nothing changed)
 > confirm the dialog ("Delete")
-  state savedScripts: [daily-total|approved|enabled|runs=3|hash=d41y0000, tidy|approved|disabled|runs=0|hash=71d10000] -> [tidy|approved|disabled|runs=0|hash=71d10000]
+  state savedScripts: [daily-total|runs=3|hash=d41y0000, tidy|runs=0|hash=71d10000] -> [tidy|runs=0|hash=71d10000]
   toast: "Deleted daily-total."
   sent to tsfunnel: POST /control/script-delete {"name":"daily-total","code_hash":"d41y0000"}
   sent to tsfunnel: GET /control/status
 > tsfunnel deletes it
 == deleted (changes)
             LinearLayout bg=#FF141619 stroke=#FF2A3038/1 top=12
--             LinearLayout desc="daily-total. Approved · Runs: 3 · By Claude" pad=12,10,12,10 tappable
+-             LinearLayout desc="daily-total. Runs: 3 · By Claude" pad=12,10,12,10 tappable
 -               Text "daily-total" color=#FFF1F3F5 size=14
 -               Text "Reads the card total" color=#FF9AA4B0 size=12 top=2
--               Text "Approved · Runs: 3 · By Claude" color=#FF56D364 size=12 top=2
+-               Text "Runs: 3 · By Claude" color=#FF9AA4B0 size=12 top=2
 -             View bg=#FF2A3038

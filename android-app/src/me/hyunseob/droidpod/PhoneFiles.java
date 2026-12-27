@@ -55,7 +55,7 @@ final class PhoneFiles {
 
     private static JSONObject handleCopy(Context ctx, PhoneAccessibilityService ax, String caller,
             JSONObject p) throws Exception {
-        PhoneAccessibilityService.validateOptions(p, COPY_KEYS, true, "phone_files", null);
+        PhoneAccessibilityService.validateOptions(p, COPY_KEYS, true, "files", null);
         Object sourceVal = p.opt("source");
         if (!(sourceVal instanceof String) || ((String) sourceVal).trim().isEmpty()) {
             throw BridgeException.notSent("invalid_args",
@@ -97,7 +97,7 @@ final class PhoneFiles {
     }
 
     private static JSONObject handleWrite(Context ctx, String caller, JSONObject p) throws Exception {
-        PhoneAccessibilityService.validateOptions(p, WRITE_KEYS, true, "phone_files", null);
+        PhoneAccessibilityService.validateOptions(p, WRITE_KEYS, true, "files", null);
         Object fnVal = p.opt("filename");
         if (!(fnVal instanceof String)) {
             throw BridgeException.notSent("invalid_args", "filename must be a string.");
@@ -144,7 +144,7 @@ final class PhoneFiles {
         if (decoded.length > FileRules.MAX_INLINE_BYTES) {
             JSONObject err = BridgeException.notSent("file_too_large",
                     "Inline file exceeds the " + FileRules.MAX_INLINE_BYTES
-                            + " byte limit. Upload larger files via POST /files and call phone_files copy.")
+                            + " byte limit. Upload larger files via POST /files and call files with action copy.")
                     .toJson(true);
             err.put("size_bytes", decoded.length);
             err.put("max_bytes", FileRules.MAX_INLINE_BYTES);
@@ -174,7 +174,7 @@ final class PhoneFiles {
 
     private static JSONObject handleList(Context ctx, PhoneAccessibilityService ax, String caller,
             JSONObject p) throws Exception {
-        PhoneAccessibilityService.validateOptions(p, LIST_KEYS, true, "phone_files", null);
+        PhoneAccessibilityService.validateOptions(p, LIST_KEYS, true, "files", null);
         String location = FileRules.LOC_INBOX;
         if (p.has("location") && !p.isNull("location")) {
             Object locVal = p.opt("location");
@@ -252,7 +252,7 @@ final class PhoneFiles {
 
     private static JSONObject handleGet(Context ctx, PhoneAccessibilityService ax, String caller,
             JSONObject p) throws Exception {
-        PhoneAccessibilityService.validateOptions(p, GET_KEYS, true, "phone_files", null);
+        PhoneAccessibilityService.validateOptions(p, GET_KEYS, true, "files", null);
         Object idVal = p.opt("file_id");
         if (!(idVal instanceof String) || !FileRules.isValidFileId((String) idVal)) {
             throw BridgeException.notSent("invalid_args", "file_id must be a valid handle.");

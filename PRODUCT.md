@@ -14,7 +14,7 @@ to pair a client, review access, take over a task or fix a connection.
 
 ## Product Purpose
 
-Give an agent access to native Android apps while the phone owner decides what it can
+Give an agent access to native Android apps and a managed browser while the phone owner decides what it can
 see and do. The owner should be able to install one APK, connect a client, verify the
 connection and stop access from the phone.
 
@@ -40,12 +40,16 @@ according to where the client runs.
 ## Capabilities and Constraints
 
 - The [MCP reference](docs/tools.md) covers screen reading, app control, notifications,
-  files and scripts. [Webhooks](docs/webhook.md) forward notifications to an owner-selected endpoint.
+  single-use notification buttons, files, checked TypeScript and the managed browser. [Webhooks](docs/webhook.md) forward notifications to an owner-selected endpoint.
 - Android permissions, device power management and lock state affect what works.
   Use [device compatibility](docs/troubleshooting.md#device-compatibility) to qualify claims.
 - Follow the [security model](docs/security.md) and [implementation constraints](AGENTS.md).
   Use native Android framework views and self-contained browser pages for consent.
-  See [development](docs/development.md) for build requirements.
+  The [Gradle build](docs/development.md#build-from-source) packages Cefrium.
+- See [Take Control](docs/take-control.md) for the floating preview and browser handoff
+  and the [API contract](contract/README.md) for current behavior. The plans for the
+  [interface](plans/droidpod-1.0.md), [owner handoff](plans/take-control.md)
+  and [browser](plans/droidpod-browser.md) are historical.
 
 ## Brand Commitments
 

@@ -30,7 +30,7 @@ belongs in each file.
 | File | What to do |
 | --- | --- |
 | `tsfunnel/go.mod`, `go.sum` | Take upstream's, then run the commands below |
-| `android-app/build.sh`, `test-robolectric.sh` | Keep every new option of upstream's `aapt2 link`, and add the fork's |
+| `android-app/build.gradle` | Take upstream's, then add the last line, which applies `cloudflare/cloudflare.gradle` |
 | `contract/events.txt` | Keep the lines of both sides |
 | `README.md`, `AGENTS.md`, `ci.yml` | Take upstream's, then add the fork's paragraph or step |
 | `test-robolectric/golden/*` | Always upstream's. The fork does not change them |
@@ -70,14 +70,15 @@ git diff vOLD vNEW -- android-app/AndroidManifest.xml .github
 - **A package name written out** as `me.hyunseob.droidpod` is wrong in this app. DroidPod uses it to hide
   its own screens from clients. Use `BridgeService.PACKAGE`.
 - **A new event** that reports Tailscale's state never comes. Decide what the tunnel should send instead.
-- **A component with `android:process`** makes `CloudflareTunnel.appId()` return the wrong name. The check
-  script fails on it.
+- **A component with `android:process`** must have a name that starts with a colon. Any other makes
+  `CloudflareTunnel.appId()` return the wrong name. The check script fails on it.
 - **A new language** needs its texts in `android-app/cloudflare/res` and `overrides`. The check script
   names the folder.
 
 ## 4. Build and test
 
-On Windows, in Git Bash:
+On Windows, in Git Bash. This needs an OpenJDK 25 or newer (`TEST_JDK`), and the first build downloads the
+browser engine (about 135 MB):
 
 ```bash
 scripts/windows.sh build

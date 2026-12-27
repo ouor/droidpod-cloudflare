@@ -317,6 +317,9 @@ public class BlackScreenTest {
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) public void refusesAnUnpublishedTouchRegion() {
         BlackScreen screen = start();
         service.neverReady = true;
+        // Expire the region check on Android's clock even if the host runs too few frames
+        // before runGesture stops pumping the paused looper and waits in real time.
+        service.duringWait = () -> org.robolectric.shadows.ShadowSystemClock.advanceBy(Duration.ofMillis(501));
         FutureTask<BlackScreen.Pass> task = prepareGesture(screen);
         Exception e = assertThrows(java.util.concurrent.ExecutionException.class, () -> task.get(1, TimeUnit.SECONDS));
         assertEquals("gesture_rejected", ((BridgeException) e.getCause()).code);

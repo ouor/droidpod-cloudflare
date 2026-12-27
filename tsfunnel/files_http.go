@@ -33,7 +33,7 @@ func (a *App) localFileURL(path string) string {
 	return u.String()
 }
 
-// authenticateFileRequest enforces OAuth Bearer auth, phone:control scope, and
+// authenticateFileRequest enforces OAuth Bearer auth and
 // pause state for /files and /files/{id}. Returns ok=false after writing the
 // refusal response.
 func (a *App) authenticateFileRequest(w http.ResponseWriter, r *http.Request) (rpcCaller, bool) {
@@ -42,14 +42,6 @@ func (a *App) authenticateFileRequest(w http.ResponseWriter, r *http.Request) (r
 		setCORS(w)
 		w.Header().Set("WWW-Authenticate", fmt.Sprintf(`Bearer resource_metadata="%s/.well-known/oauth-protected-resource"`, a.baseURL(r)))
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "unauthorized"})
-		return rpcCaller{}, false
-	}
-	if !scopeAllowsControl(caller.Scope) {
-		writeJSON(w, http.StatusForbidden, map[string]any{
-			"error":      "insufficient_scope",
-			"error_code": "insufficient_scope",
-			"message":    "this connection was approved for " + scopeRead + " only, so it cannot use /files",
-		})
 		return rpcCaller{}, false
 	}
 	if a.isPaused() {
@@ -76,7 +68,7 @@ func (a *App) recordFileHTTP(caller rpcCaller, detail string, startedMs int64, o
 		At:         startedMs,
 		ClientID:   caller.ClientID,
 		ClientName: caller.ClientName,
-		Tool:       "phone_files",
+		Tool:       "files",
 		Detail:     detail,
 		Result:     res,
 		ErrorCode:  errCode,
@@ -85,7 +77,7 @@ func (a *App) recordFileHTTP(caller rpcCaller, detail string, startedMs int64, o
 }
 
 // handleFileUpload handles POST /files (raw binary or multipart/form-data) and
-// returns a short-lived client-bound file_id (up to 8 MiB) for phone_files copy.
+// returns a short-lived client-bound file_id (up to 8 MiB) for files copy.
 func (a *App) handleFileUpload(w http.ResponseWriter, r *http.Request) {
 	epoch := a.take.epoch.Load()
 	if epoch&1 != 0 {

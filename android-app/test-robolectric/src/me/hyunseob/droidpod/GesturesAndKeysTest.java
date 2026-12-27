@@ -7,6 +7,7 @@ import android.accessibilityservice.AccessibilityService;
 import android.accessibilityservice.GestureDescription;
 import android.graphics.PathMeasure;
 import android.graphics.Rect;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.text.InputType;
 import android.view.KeyEvent;
@@ -76,7 +77,17 @@ public class GesturesAndKeysTest {
                 if (failSecondDispatch && completed == 1) {
                     shadow.setCanDispatchGestures(false);
                 }
-                d.callback().onCompleted(d.description());
+                if ("drag".equals(action) && d.description().getStroke(0).willContinue()) {
+                    // Android can finish the stationary stroke as soon as DOWN lands.
+                    long hold = d.description().getStroke(0).getDuration();
+                    shadowOf(Looper.getMainLooper()).idleFor(hold / 2, TimeUnit.MILLISECONDS);
+                    d.callback().onCompleted(d.description());
+                    shadowOf(Looper.getMainLooper()).idleFor(hold - hold / 2 - 1, TimeUnit.MILLISECONDS);
+                    assertEquals("Moved before hold_ms elapsed", 1, list.size());
+                    shadowOf(Looper.getMainLooper()).idleFor(1, TimeUnit.MILLISECONDS);
+                } else {
+                    d.callback().onCompleted(d.description());
+                }
             } else {
                 Thread.sleep(5);
             }
@@ -278,14 +289,15 @@ public class GesturesAndKeysTest {
                 Thread.sleep(5);
             }
             assertEquals(1, shadow.getGesturesDispatched().size());
+            ShadowAccessibilityService.GestureDispatch hold = shadow.getGesturesDispatched().get(0);
+            hold.callback().onCompleted(hold.description());
             if (pauseCase) {
                 InputPauseGuard.setPaused(a.service, true);
                 if (scenario == 2) InputPauseGuard.setPaused(a.service, false);
             } else {
                 a.clear().app("Vault", Node.of("com.x8bit.bitwarden", "View", 0, 0, 320, 470));
             }
-            ShadowAccessibilityService.GestureDispatch hold = shadow.getGesturesDispatched().get(0);
-            hold.callback().onCompleted(hold.description());
+            shadowOf(Looper.getMainLooper()).idleFor(400, TimeUnit.MILLISECONDS);
 
             JSONObject res = task.get(5, TimeUnit.SECONDS);
             assertEquals(res.toString(), "unknown", res.getString("outcome"));
@@ -602,6 +614,74 @@ public class GesturesAndKeysTest {
         ReflectionHelpers.callInstanceMethod(field.info, "setSealed",
                 ReflectionHelpers.ClassParameter.from(boolean.class, true));
         return field;
+    }
+
+    @Test @Config(sdk = {32, 33}) public void onlyPasteCanUseAPasswordFieldWithGuardOff() throws Exception {
+        Node field = Node.of(APP, "EditText", 0, 0, 320, 100).edit().focus().password();
+        List<Integer> calls = new ArrayList<>();
+        shadowOf(field.info).setOnPerformActionListener((action, args) -> calls.add(action));
+        setSealed(field.info, true);
+        a.clear().app("Editor", field);
+        var clip = android.content.ClipData.newPlainText("", "private-value");
+        var extras = new android.os.PersistableBundle();
+        extras.putBoolean("android.content.extra.IS_SENSITIVE", true);
+        clip.getDescription().setExtras(extras);
+        a.service.getSystemService(android.content.ClipboardManager.class).setPrimaryClip(clip);
+        JSONObject p = new JSONObject().put("key", "paste").put("settle", "none");
+        long deadline = SystemClock.uptimeMillis() + 5000;
+        assertEquals("ime_password", rpc.dispatch("key", p, deadline, "test", 0).optString("error_code"));
+        Prefs.setSensitiveGuard(a.service, false);
+        JSONObject sent = rpc.dispatch("key", p, deadline, "test", 0);
+        assertEquals("sent", sent.optString("outcome"));
+        assertFalse(sent.has("screen") || sent.toString().contains("private-value"));
+        for (String key : List.of("backspace", "enter")) {
+            assertEquals("ime_password", rpc.dispatch("key", p.put("key", key), deadline, "test", 0)
+                    .optString("error_code"));
+        }
+        assertEquals(List.of(AccessibilityNodeInfo.ACTION_PASTE), calls);
+    }
+
+    @Test public void pasteRespectsTheClipFlagAndNeverReturnsClipboardContents() throws Exception {
+        Node field = Node.of(APP, "EditText", 0, 0, 320, 100).edit().focus();
+        List<Integer> calls = new ArrayList<>();
+        shadowOf(field.info).setOnPerformActionListener((action, args) -> calls.add(action));
+        setSealed(field.info, true);
+        a.clear().app("Editor", field);
+        var clipboard = a.service.getSystemService(android.content.ClipboardManager.class);
+        var clip = android.content.ClipData.newPlainText("clip", "private-value");
+        clipboard.setPrimaryClip(clip);
+        JSONObject p = new JSONObject().put("key", "paste").put("return_tree", true).put("settle", "none");
+        long deadline = SystemClock.uptimeMillis() + 5000;
+        JSONObject ok = rpc.dispatch("key", p, deadline, "test", 0);
+        assertEquals(ok.toString(), "paste", ok.optString("method"));
+        assertFalse(ok.has("screen") || ok.toString().contains("private-value"));
+        var extras = new android.os.PersistableBundle();
+        extras.putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true);
+        clip.getDescription().setExtras(extras);
+        clipboard.setPrimaryClip(clip);
+        assertEquals("clipboard_protected", rpc.dispatch("key", p, deadline, "test", 0).optString("error_code"));
+        assertEquals(List.of(AccessibilityNodeInfo.ACTION_PASTE), calls);
+        Prefs.setSensitiveGuard(a.service, false);
+        assertEquals(1, rpc.dispatch("key", p, deadline, "test", 0).getInt("sent_count"));
+        assertEquals(List.of(AccessibilityNodeInfo.ACTION_PASTE, AccessibilityNodeInfo.ACTION_PASTE), calls);
+        assertEquals("invalid_args", rpc.dispatch("key", p.put("repeat", 2), deadline, "test", 0).optString("error_code"));
+        assertThrows(BridgeException.class, () -> ClipboardActivity.readFocused(a.service));
+    }
+
+    @Test public void refusedPasteDoesNotAttachTheScreenAndOwnUiRemainsBlocked() throws Exception {
+        Prefs.setSensitiveGuard(a.service, false);
+        var clipboard = a.service.getSystemService(android.content.ClipboardManager.class);
+        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("", "private-value"));
+        JSONObject p = new JSONObject().put("key", "paste").put("return_tree", true).put("settle", "none");
+        for (String pkg : List.of(APP, BridgeService.PACKAGE)) {
+            Node field = Node.of(pkg, "EditText", 0, 0, 320, 100).edit().focus().text("private-value");
+            shadowOf(field.info).setOnPerformActionListener((action, args) -> false);
+            setSealed(field.info, true);
+            a.clear().app("Editor", field);
+            JSONObject answer = rpc.dispatch("key", p, SystemClock.uptimeMillis() + 5000, "test", 0);
+            assertFalse(answer.has("screen") || answer.toString().contains("private-value"));
+            assertEquals(pkg.equals(APP) ? "ime_action_failed" : "protected_ui", answer.optString("error_code"));
+        }
     }
 
     private JSONObject backspaceIn(Node field, int repeat) throws Exception {

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  Lists the libraries the Robolectric tests need, so Maven can download them
-  (android-app/test-robolectric.sh). Nothing here is built with Maven and
-  nothing here goes into the APK: the app itself still has no dependencies.
+  Lists the libraries the Robolectric tests need (android-app/test-robolectric.sh).
+  build.gradle reads them from here. Nothing here is built with Maven and
+  nothing here goes into the APK.
 -->
 <project xmlns="http://maven.apache.org/POM/4.0.0">
   <modelVersion>4.0.0</modelVersion>

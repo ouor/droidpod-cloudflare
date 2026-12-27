@@ -83,11 +83,6 @@ func revokedContext(ctx context.Context) bool {
 	return errors.Is(context.Cause(ctx), errAccessRevoked)
 }
 
-// scriptsOffContext reports whether ctx ended because scripting was switched off.
-func scriptsOffContext(ctx context.Context) bool {
-	return errors.Is(context.Cause(ctx), errScriptsOff)
-}
-
 // callerRevoked reports whether a caller that was authenticated earlier has
 // lost its access since: Revoke All ran (another generation), or the token it
 // came with is gone (Revoke on its client) or has expired. A caller that did

@@ -14,8 +14,17 @@ var guideResourceText string
 //go:embed guides/migration.md
 var migrationResourceText string
 
-//go:embed guides/script-api.md
-var scriptAPIResourceText string
+//go:embed guides/phone.md
+var phoneWorkflow string
+
+//go:embed guides/browser.md
+var browserWorkflow string
+
+//go:embed guides/handoff-and-scripts.md
+var handoffWorkflow string
+
+//go:embed guides/ops.md
+var opsWorkflow string
 
 type mcpResource struct {
 	URI         string
@@ -26,12 +35,27 @@ type mcpResource struct {
 	Text        string
 }
 
-var mcpResources = []mcpResource{
+// The resource name doubles as the help topic.
+func workflowGuide(topic, title, description, text string) mcpResource {
+	return mcpResource{
+		URI: "droidpod://guide/" + topic, Name: "guide:" + topic,
+		Title: title, Description: description, MimeType: "text/markdown", Text: text,
+	}
+}
+
+var workflowGuides = []mcpResource{
+	workflowGuide("phone", "Android Phone and Notifications", "Open apps, select controls, type, capture images and act on notifications.", phoneWorkflow),
+	workflowGuide("browser", "Managed Browser", "Start and resume browser tasks, navigate tabs and act on snapshot refs.", browserWorkflow),
+	workflowGuide("handoff-and-scripts", "Owner Handoff and Saved Scripts", "Invite the owner, verify return and manage shared TypeScript scripts.", handoffWorkflow),
+	workflowGuide("ops", "Files, Updates and Connection Diagnostics", "Transfer Android files, update DroidPod and investigate connection failures.", opsWorkflow),
+}
+
+var mcpResources = append([]mcpResource{
 	{
 		URI:         "droidpod://guide",
 		Name:        "guide",
 		Title:       "DroidPod Usage Guide",
-		Description: "Workflows, navigation, selectors, image zoom/crop, direct IME fallback, lists, notification replies, connection diagnostics, and outcome recovery.",
+		Description: "Start with DroidPod 1.0, choose a workflow guide, run checked TypeScript and recover from uncertain outcomes.",
 		MimeType:    "text/markdown",
 		Text:        guideResourceText + "\n" + migrationResourceText,
 	},
@@ -39,11 +63,10 @@ var mcpResources = []mcpResource{
 		URI:         "droidpod://script-api",
 		Name:        "script-api",
 		Title:       "DroidPod Script API Reference",
-		Description: "Complete phone_script API including globals, signatures, defaults, return shapes, catchable vs fatal errors, approval flow, and examples.",
+		Description: "Checked TypeScript methods, defaults, recovery and examples for phone and browser.",
 		MimeType:    "text/markdown",
-		Text:        scriptAPIResourceText,
 	},
-}
+}, workflowGuides...)
 
 func mcpResourceURIs() []string {
 	out := make([]string, 0, len(mcpResources))
@@ -78,6 +101,9 @@ func readMCPResource(id any, params map[string]any, caller rpcCaller, hasCaller 
 	}
 	for _, r := range mcpResources {
 		if r.URI == uri {
+			if r.Name == "script-api" {
+				r.Text = scriptGuide("")
+			}
 			if hasCaller {
 				log.Printf("[MCP] resources/read %s (client=%s)", r.URI, caller.ClientID)
 			} else {

@@ -114,9 +114,19 @@ public final class AgentOverlay {
     private static final int FALLBACK_SLICES = 10;
 
     // ----------------------------------------------------------------- label
-    private static final int LABEL_FILL = 0xFF0B1220;
-    private static final int LABEL_TEXT = 0xFFF3F7FF;
-    private static final int LABEL_DOT = 0xFF5AB0FF;
+    static final int LABEL_FILL = 0xFF0B1220;
+    static final int LABEL_TEXT = 0xFFF3F7FF;
+    static final int LABEL_DOT = 0xFF5AB0FF;
+    static final int LABEL_DOT_DP = 7;
+    static final int LABEL_BOTTOM_DP = 14;
+    static final Typeface LABEL_FONT = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+
+    static float labelSizePx(Resources res) {
+        // Keep the label legible without turning it into a banner at large system font sizes.
+        float scale = Math.min(1.3f, Math.max(0.85f, res.getConfiguration().fontScale));
+        return 12.5f * res.getDisplayMetrics().density * scale;
+    }
+
     private static final long LABEL_ENTER_MS = 260L;
     private static final long LABEL_FLIP_OUT_MS = 90L;
     private static final long LABEL_FLIP_IN_MS = 140L;
@@ -289,7 +299,10 @@ public final class AgentOverlay {
     // Everything below is touched on the main thread only.
     private OverlayView view;
     private String currentOwner;
+    private boolean browser;
+    private Runnable browserArrival;
     private boolean attached;
+    private long retryAttachAt;
     private boolean suppressed;
 
     private boolean inFlight;
@@ -315,41 +328,97 @@ public final class AgentOverlay {
      * The action name is part of the caller's contract; nothing is drawn from it.
      */
     public void onActionStart(String callerName, String action) {
-        final String owner = sanitizeOwner(callerName);
+        String owner = sanitizeOwner(service, callerName);
         shownHint = true;
-        main.post(() -> {
-            main.removeCallbacks(expireTask);
-            main.removeCallbacks(detachTask);
+        main.post(() -> show(owner, false));
+    }
+
+    // The resumed viewer owns the glow's lifetime and supplies the interactive label.
+    // Rechecking a held watch must not restart the shimmer or lift its energy.
+    void showBrowser(String owner) {
+        // The phone keeps the indicator through the idle part of its lease and its fade.
+        if (browser ? attached : visible || inFlight) return;
+        show(owner, true);
+    }
+
+    private void show(String owner, boolean watching) {
+        main.removeCallbacks(expireTask);
+        main.removeCallbacks(detachTask);
+        long now = SystemClock.uptimeMillis();
+        inFlight = !watching;
+        activeUntil = inFlight ? now + ACTION_MIN_MS : 0L;
+        fadeOutAt = 0L;
+        boolean fresh = !visible || browser != watching;
+        if (fresh) {
+            visible = true;
+            shownAt = now;
+        }
+        shownHint = true;
+        currentOwner = owner;
+        browser = watching;
+        if (!watching) cancelBrowserArrival();
+        if (service.blackScreen != null) {
+            service.blackScreen.setOwner(owner);
+            shownHint = false;
+            return;
+        }
+        ensureAttached();
+        if (!attached) {
+            shownHint = false;
+            return;
+        }
+        if (fresh) view.resetForShow(now);
+        view.setOwner(owner);
+        view.setVisibility(suppressed ? View.INVISIBLE : View.VISIBLE);
+        view.postInvalidateOnAnimation();
+    }
+
+    void hideBrowser() {
+        if (!browser) return;
+        inFlight = false;
+        detachNow();
+    }
+
+    void browserActionStarted() {
+        if (!browser) return;
+        inFlight = true;
+        activeUntil = SystemClock.uptimeMillis() + ACTION_MIN_MS;
+        if (view != null) view.postInvalidateOnAnimation();
+    }
+
+    void browserActionEnded() {
+        if (browser) inFlight = false;
+    }
+
+    /** UI thread. A browser action must never wait for the cursor. */
+    void browserPoint(int x, int y, int scroll) {
+        if (!browser || !visible || !attached || suppressed) return;
+        // If inputs arrive faster than the glide, land the previous one before moving on.
+        if (browserArrival != null) {
+            main.removeCallbacks(browserArrival);
+            browserArrival.run();
+        }
+        long duration = startGlide(x, y, false, 0, 0, 0, 0);
+        browserArrival = () -> {
+            browserArrival = null;
+            if (!browser || !shownHint || suppressed) return;
             long now = SystemClock.uptimeMillis();
-            inFlight = true;
-            activeUntil = now + ACTION_MIN_MS;
-            fadeOutAt = 0L;
-            boolean fresh = !visible;
-            if (fresh) {
-                visible = true;
-                shownAt = now;
-            }
-            shownHint = true;
-            currentOwner = owner;
-            if (service.blackScreen != null) {
-                service.blackScreen.setOwner(owner);
-                shownHint = false;
-                return;
-            }
-            ensureAttached();
-            if (view != null) {
-                if (fresh) view.resetForShow(now);
-                view.setOwner(owner);
-                view.setVisibility(suppressed ? View.INVISIBLE : View.VISIBLE);
-                view.postInvalidateOnAnimation();
-            }
-        });
+            if (scroll == 0) view.cursorPress(now, x, y, PRESS_DOWN_MS);
+            else view.cursorNudge(now, x, y, 0, Math.signum(scroll));
+        };
+        main.postDelayed(browserArrival, duration);
+    }
+
+    private void cancelBrowserArrival() {
+        if (browserArrival != null) main.removeCallbacks(browserArrival);
+        browserArrival = null;
     }
 
     /** The action finished; the overlay stays in its held state until the lease runs out. */
     public void onActionEnd(long leaseTtlMs) {
         final long holdMs = leaseTtlMs > 0 ? leaseTtlMs : DEFAULT_IDLE_TTL_MS;
         main.post(() -> {
+            if (browser) return; // A late phone lease expiry cannot end a watch.
             inFlight = false;
             if (!visible) return;
             main.removeCallbacks(expireTask);
@@ -591,7 +660,7 @@ public final class AgentOverlay {
     }
 
     private void ensureAttached() {
-        if (attached || wm == null) return;
+        if (attached || wm == null || SystemClock.uptimeMillis() < retryAttachAt) return;
         try {
             if (view == null) view = new OverlayView(service);
             WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
@@ -620,7 +689,8 @@ public final class AgentOverlay {
             wm.addView(view, lp);
             attached = true;
         } catch (Throwable t) {
-            Log.w(TAG, "Could not attach AgentOverlay: " + t.getMessage());
+            retryAttachAt = SystemClock.uptimeMillis() + 5000;
+            Log.w(TAG, "Could not attach AgentOverlay: " + t.getClass().getSimpleName());
             attached = false;
         }
     }
@@ -629,6 +699,8 @@ public final class AgentOverlay {
         main.removeCallbacks(detachTask);
         visible = false;
         currentOwner = null;
+        browser = false;
+        cancelBrowserArrival();
         if (service.blackScreen != null) service.blackScreen.setOwner(null);
         shownHint = false;
         fadeOutAt = 0L;
@@ -649,7 +721,7 @@ public final class AgentOverlay {
         }
     }
 
-    private String sanitizeOwner(String name) {
+    static String sanitizeOwner(Context service, String name) {
         if (name == null) return service.getString(R.string.overlay_default_agent);
         String s = name.replaceAll("\\s+", " ").trim();
         if (s.isEmpty()) return service.getString(R.string.overlay_default_agent);
@@ -894,10 +966,8 @@ public final class AgentOverlay {
             labelRim.setStyle(Paint.Style.STROKE);
             labelRim.setStrokeWidth(Math.max(1f, dp(1f)));
             dotPaint.setStyle(Paint.Style.FILL);
-            // 12.5sp, but a very large system font must not turn the pill into a banner.
-            float fontScale = Math.min(1.3f, Math.max(0.85f, getResources().getConfiguration().fontScale));
-            labelPaint.setTextSize(dp(12.5f) * fontScale);
-            labelPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            labelPaint.setTextSize(labelSizePx(getResources()));
+            labelPaint.setTypeface(LABEL_FONT);
             labelPaint.setLetterSpacing(0.01f);
             Paint.FontMetrics fm = labelPaint.getFontMetrics();
             labelBaselineShift = -(fm.ascent + fm.descent) / 2f;
@@ -1247,7 +1317,7 @@ public final class AgentOverlay {
             if (!labelDirty) return;
             labelDirty = false;
             float padL = dp(12f);
-            float dot = dp(7f);
+            float dot = dp(LABEL_DOT_DP);
             float gap = dp(8f);
             float padR = dp(14f);
             float fixed = padL + dot + gap + padR;
@@ -1263,7 +1333,7 @@ public final class AgentOverlay {
             float labelW = fixed + labelPaint.measureText(labelText);
             float labelH = dp(32f);
             float left = Math.max(dp(8f), (w - labelW) / 2f);
-            float bottom = h - Math.max(insetBottom, dp(8f)) - dp(14f);
+            float bottom = h - Math.max(insetBottom, dp(8f)) - dp(LABEL_BOTTOM_DP);
             labelBottomRect.set(left, bottom - labelH, left + labelW, bottom);
             float top = insetTop + dp(10f);
             labelTopRect.set(left, top, left + labelW, top + labelH);
@@ -1368,7 +1438,7 @@ public final class AgentOverlay {
             float head = (headOrigin + lap * perimeter) % perimeter;
 
             drawEdge(canvas, w, h, alpha, head);
-            boolean labelMoving = drawLabel(canvas, now, alpha);
+            boolean labelMoving = !browser && drawLabel(canvas, now, alpha);
             boolean cursorMoving = drawCursor(canvas, now, dt, alpha);
 
             if (fadingOut || presence < 1f || labelMoving || cursorMoving || idleFrameDelayMs <= 0L) {
@@ -1523,7 +1593,7 @@ public final class AgentOverlay {
             labelRim.setColor(withAlpha(0xFFFFFFFF, 0.16f * a));
             canvas.drawRoundRect(l + half, t + half, rr - half, b - half, radius - half, radius - half, labelRim);
 
-            float dotR = dp(3.5f);
+            float dotR = dp(LABEL_DOT_DP / 2f);
             float dotX = l + dp(12f) + dotR;
             if (energy > 0.01f) {
                 dotPaint.setColor(withAlpha(LABEL_DOT, 0.28f * energy * a));

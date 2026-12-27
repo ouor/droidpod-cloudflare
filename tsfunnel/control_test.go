@@ -510,3 +510,17 @@ func TestPairingLockIsReportedAndCanBeLifted(t *testing.T) {
 		t.Fatalf("a decayed count is still reported: %v", p)
 	}
 }
+
+func TestRevokeAllReportsFailedOwnerEnd(t *testing.T) {
+	a := takeTestApp(t, func(req bridgeRequest) any {
+		if req.Action == "take_end" {
+			return map[string]any{"ok": false}
+		}
+		return nil
+	})
+	takeClaim(t, a, takeLink(t, a))
+	status, body := control(t, newControlServer(t, a), "secret", "POST", "/control/revoke_all", "{}")
+	if status != 500 || body["error"] != "take_end_failed" || !a.take.blocked() || len(a.state.Tokens) != 0 {
+		t.Fatal(status, body)
+	}
+}

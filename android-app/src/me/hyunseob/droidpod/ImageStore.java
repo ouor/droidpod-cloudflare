@@ -245,8 +245,7 @@ class ImageStore {
 
     static BridgeException notFound() {
         return BridgeException.notSent("file_id_not_found",
-                "No usable file_id for this client. Take a new phone_screenshot or a"
-                        + " return_screenshot capture and use the file_id it returns.");
+                "No usable file_id for this client. Call screenshot with target phone and use its file_id.");
     }
 
     /** Drops every handle and cached copy result. */

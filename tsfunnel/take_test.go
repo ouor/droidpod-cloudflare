@@ -24,7 +24,7 @@ func takeTestApp(t *testing.T, phone func(bridgeRequest) any) *App {
 			}
 		}
 		switch req.Action {
-		case "take_begin", "take_end":
+		case "take_begin", "take_end", "browser_status", "browser_revoke":
 			return map[string]bool{"ok": true}
 		case "take_frame":
 			return map[string]any{"base64": "ownerPixels", "screenshot_id": "current", "image_width": 360, "image_height": 720}
@@ -40,7 +40,7 @@ func takeTestApp(t *testing.T, phone func(bridgeRequest) any) *App {
 		app.state.OwnerSessions[name] = OwnerSessionRecord{ExpiresAt: app.now().Add(time.Hour).UnixMilli()}
 	}
 	app.state.Clients["agent"] = OAuthClient{ClientID: "agent", ClientName: "Pickle"}
-	app.state.Tokens[tokenHash("example")] = TokenRecord{ClientID: "agent", Scope: scopeFull}
+	app.state.Tokens[tokenHash("example")] = TokenRecord{ClientID: "agent"}
 	return app
 }
 
@@ -64,8 +64,8 @@ func takeClaim(t *testing.T, a *App, request string) takeMessage {
 
 func takeLink(t *testing.T, a *App) string {
 	t.Helper()
-	ctx := withCaller(context.Background(), rpcCaller{ClientID: "agent", ClientName: "Pickle", Scope: scopeFull})
-	text, failed := callTool(t, a, ctx, "phone_request_control", nil)
+	ctx := withCaller(context.Background(), rpcCaller{ClientID: "agent", ClientName: "Pickle"})
+	text, failed := callTool(t, a, ctx, "request_control", phoneTarget())
 	if failed {
 		t.Fatal(text)
 	}
@@ -140,7 +140,7 @@ func TestTakeBlocksEveryClientAndNotification(t *testing.T) {
 		ctx := withCaller(context.Background(), rpcCaller{ClientID: id})
 		for name := range toolActions {
 			text, bad := callTool(t, a, ctx, name, nil)
-			if name == "phone_status" {
+			if name == "status" {
 				if bad || decode(t, text)["owner_control"] != true {
 					t.Errorf("unsafe status %s", text)
 				}
@@ -193,8 +193,6 @@ func TestTakeSurvivesInterruption(t *testing.T) {
 	takeDo(t, a, "input", view, "disconnected")
 	for _, interrupt := range []func(){
 		func() { a.setPaused(true); a.setPaused(false) },
-		func() { a.revokeClient("agent") },
-		func() { a.revokeAll() },
 	} {
 		view = takeClaim(t, a, "")
 		interrupt()
@@ -224,7 +222,7 @@ func TestTakeDrainsAndCancelsBeforeFirstFrame(t *testing.T) {
 	})
 	defer close(done)
 	w := httptest.NewRecorder()
-	r := httptest.NewRequest("POST", a.publicBase+"/mcp", strings.NewReader(`[{"id":1,"method":"tools/call","params":{"name":"phone_get_tree"}},{"id":2,"method":"tools/call","params":{"name":"phone_click","arguments":{"x":1,"y":2}}}]`))
+	r := httptest.NewRequest("POST", a.publicBase+"/mcp", strings.NewReader(`[{"id":1,"method":"tools/call","params":{"name":"run","arguments":{"code":"phone.read()","target":"phone"}}},{"id":2,"method":"tools/call","params":{"name":"run","arguments":{"code":"phone.click({x:1,y:2})","target":"phone"}}}]`))
 	r.Header.Set("Authorization", "Bearer example")
 	sent := make(chan struct{})
 	go func() { a.ServeHTTP(w, r); close(sent) }()
@@ -292,14 +290,14 @@ func TestTakeStorageFailureStaysClosed(t *testing.T) {
 func TestTakeStopsScriptBeforeOwnerInput(t *testing.T) {
 	started := make(chan struct{})
 	a := takeTestApp(t, func(req bridgeRequest) any {
-		if req.Action == "status" {
+		if req.Action == "get_tree" {
 			close(started)
 			return map[string]any{"screen_on": true}
 		}
 		return nil
 	})
 	w := httptest.NewRecorder()
-	r := httptest.NewRequest("POST", a.publicBase+"/mcp", strings.NewReader(marshalResult(scriptCall(1, `status(); sleep(5000); click("submit");`))))
+	r := httptest.NewRequest("POST", a.publicBase+"/mcp", strings.NewReader(marshalResult(scriptCall(1, `phone.read(); phone.sleep(5000); phone.click("submit");`))))
 	r.Header.Set("Authorization", "Bearer example")
 	sent := make(chan struct{})
 	go func() { a.ServeHTTP(w, r); close(sent) }()
@@ -327,7 +325,7 @@ func TestTakeWaitingStatusIsCallerSpecific(t *testing.T) {
 	key := takeLink(t, a)
 	check := func(client string, want bool) {
 		t.Helper()
-		text, failed := callTool(t, a, withCaller(context.Background(), rpcCaller{ClientID: client}), "phone_status", nil)
+		text, failed := callTool(t, a, withCaller(context.Background(), rpcCaller{ClientID: client}), "status", nil)
 		if failed || (decode(t, text)["take_control"] == "pending") != want {
 			t.Fatal("unexpected invitation status", text)
 		}
@@ -543,7 +541,9 @@ func TestTakeIdleCannotReopenAccess(t *testing.T) {
 				a.revokeAll()
 			}
 			view.idle = old
-			if _, code := a.takeOperation(t.Context(), "release", "owner", view); code == "" || !a.take.blocked() || a.take.idle == old {
+			// Revoke All explicitly ends both kinds of turn in 1.0. The old
+			// timer must neither reach Android nor grant the revoked client a lease.
+			if _, code := a.takeOperation(t.Context(), "release", "owner", view); code == "" || a.take.blocked() != (cause != "revoked") || a.take.idle == old || a.lease.snapshot("agent") != nil {
 				t.Fatal("unconfirmed return or stale timer")
 			}
 		})

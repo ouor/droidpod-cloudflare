@@ -83,6 +83,10 @@ func TestScriptSourceMapsAreDisabled(t *testing.T) {
 	before := opens.Load()
 	code := strings.Join([]string{vectors["eval"], vectors["Function"], "return 1;", "//# sourceMappingURL=" + fifo}, "\n")
 	out := runTestScript(t, app, fullCaller, code, nil)
+	if out["error_code"] != "type_error" {
+		t.Fatal(out)
+	}
+	out = runTestScript(t, app, fullCaller, "return 1;\n//# sourceMappingURL="+fifo, nil)
 	if out["ok"] != true {
 		t.Fatalf("probe script = %v", out)
 	}

@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
-	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -96,7 +95,7 @@ func TestFunnelCancelOneStreamDuringRPC(t *testing.T) {
 	}
 	result := make(chan rpcResult, 1)
 	go func() {
-		resp, err := c.Do(transportMCP(base, token, `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"phone_status","arguments":{}}}`))
+		resp, err := c.Do(transportMCP(base, token, `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"status","arguments":{}}}`))
 		result <- rpcResult{resp, err}
 	}()
 	select {
@@ -170,22 +169,23 @@ func TestFunnelAccessChangesOnReusedConnection(t *testing.T) {
 			}
 			ping(a, 401, "unauthorized")
 			ping(b, 200, `"result":{}`)
-			req := app.requestApproval(approvalRequest{Kind: approvalRunScript, ClientID: "client_x", Code: "return 1;"})
-			page := base + "/approve/" + req.ID
-			_, body := getPage(t, client, page)
-			csrf := csrfFrom(t, body)
+			app.publicBase = base
+			checkOwner := func(status int) {
+				req, _ := http.NewRequest("POST", base+"/take/api/status", strings.NewReader("{}"))
+				req.Header.Set("Origin", base)
+				req.Header.Set("Content-Type", "application/json")
+				resp, err := client.Do(req)
+				if err != nil {
+					t.Fatal(err)
+				}
+				checkTransportResponse(t, resp, proto, status, "")
+			}
+			checkOwner(200)
 			if _, _, err := app.revokeAll(); err != nil {
 				t.Fatal(err)
 			}
 			ping(b, 401, "unauthorized")
-			resp, err = client.PostForm(page, url.Values{"csrf": {csrf}, "action": {"allow_once"}})
-			if err != nil {
-				t.Fatal(err)
-			}
-			checkTransportResponse(t, resp, proto, 401, `name="pairing_code"`)
-			if c := ownerCookie(resp); c == nil || !c.Secure || c.MaxAge >= 0 {
-				t.Fatal("owner session was not cleared securely")
-			}
+			checkOwner(401)
 			w := stats.take()
 			if w.ok != 1 || w.failed != 0 || w.reused != 9 || w.h1+w.h2 != 10 ||
 				(proto == 1 && w.h1 != 10) || (proto == 2 && w.h2 != 10) {

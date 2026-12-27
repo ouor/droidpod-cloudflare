@@ -4,62 +4,117 @@
   "result": {
     "tools": [
       {
-        "description": "Ask the owner to take control for a manual step. The URL alone grants no access. Share the URL with the owner and stop operating. Control may return automatically after five idle minutes. Check phone_status and wait while owner_control is true or take_control is pending. Then verify the manual step on a fresh screen.",
+        "description": "Checked synchronous TypeScript body with target, or saved name (optional target must match). Use return. Continue browser work with task_id. Never repeat sent or uncertain steps.",
         "inputSchema": {
           "additionalProperties": false,
-          "properties": {},
-          "type": "object"
-        },
-        "name": "phone_request_control"
-      },
-      {
-        "description": "During Take Control, only owner_control is reported. Otherwise phone & service state (screen/lock/IME/foreground/windows/issues/guard/lease/scripts/last_actions). Check last_actions after `unknown` before retrying. If reconnection keeps failing, ask the user to open Settings → Network → Connection diagnostics in DroidPod before restarting. Suggest “Check Public Funnel” if available. They can review the report, tap “Copy diagnostics” and paste what they choose.",
-        "inputSchema": {
-          "additionalProperties": false,
-          "properties": {},
-          "type": "object"
-        },
-        "name": "phone_status"
-      },
-      {
-        "description": "Current screen tree (passwords hidden; JSON returns nodes[].node_id with boolean enabled and checked when checkable, folding row labels). Rarely needed right after an input tool.",
-        "inputSchema": {
-          "additionalProperties": false,
+          "if": {
+            "type": "object"
+          },
           "properties": {
-            "format": {
-              "default": "compact",
+            "args": {
+              "additionalProperties": true,
+              "default": {},
+              "description": "Frozen global `args`. Arbitrary JSON values, including null.",
+              "type": "object"
+            },
+            "code": {
+              "description": "Non-blank TypeScript body (<= 32 KiB UTF-8).",
+              "maxLength": 32768,
+              "minLength": 1,
+              "pattern": "[^\\u0009-\\u000d\\u0020\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]",
+              "type": "string"
+            },
+            "name": {
+              "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+              "type": "string"
+            },
+            "target": {
               "enum": [
-                "compact",
-                "json"
+                "phone",
+                "browser",
+                "both"
               ],
               "type": "string"
             },
-            "max_nodes": {
-              "default": 120,
-              "maximum": 300,
-              "minimum": 10,
+            "task_id": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            },
+            "timeout_ms": {
+              "description": "Positive milliseconds for the whole run. Omit timeout_ms for no deadline.",
+              "maximum": 9223372036854,
+              "minimum": 1,
               "type": "integer"
-            },
-            "only_interactive": {
-              "default": true,
-              "type": "boolean"
-            },
-            "settle": {
-              "description": "Default normal when returning a tree. Explicit settle also waits without a tree.",
-              "enum": [
-                "normal",
-                "fast",
-                "none"
-              ],
+            }
+          },
+          "then": {
+            "allOf": [
+              {
+                "oneOf": [
+                  {
+                    "required": [
+                      "code"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "name"
+                    ]
+                  }
+                ]
+              },
+              {
+                "if": {
+                  "required": [
+                    "code"
+                  ]
+                },
+                "then": {
+                  "required": [
+                    "target"
+                  ]
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "target": {
+                      "const": "phone"
+                    }
+                  },
+                  "required": [
+                    "target"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "task_id": false
+                  }
+                }
+              }
+            ]
+          },
+          "type": "object"
+        },
+        "name": "run"
+      },
+      {
+        "description": "List namespaces and workflow guides or inspect a topic such as phone.click, page.wait or guide:browser. No lease.",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "topic": {
+              "minLength": 1,
+              "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
               "type": "string"
             }
           },
           "type": "object"
         },
-        "name": "phone_get_tree"
+        "name": "help"
       },
       {
-        "description": "Visual fallback JPEG (canvas/WebView). Optional grid, centered zoom (center_x/center_y/zoom), or crop (not both). Reuse screenshot_id with coord_space:\"screenshot\" (invalidated on size/orientation/app/window change). Each capture also returns a short-lived file_id for phone_files.",
+        "description": "One image. For browser supply task_id and page. Grid, zoom, crop and image coordinates are phone only.",
         "inputSchema": {
           "additionalProperties": false,
           "if": {
@@ -164,13 +219,17 @@
               "type": "integer"
             },
             "max_width": {
-              "default": 720,
+              "description": "Phone default 720.",
               "maximum": 1080,
               "minimum": 240,
               "type": "integer"
             },
+            "page": {
+              "pattern": "^p[1-9][0-9]{0,9}$",
+              "type": "string"
+            },
             "quality": {
-              "default": 75,
+              "description": "Phone default 75.",
               "maximum": 95,
               "minimum": 30,
               "type": "integer"
@@ -181,12 +240,26 @@
               "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
               "type": "string"
             },
+            "target": {
+              "enum": [
+                "phone",
+                "browser"
+              ],
+              "type": "string"
+            },
+            "task_id": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            },
             "zoom": {
               "maximum": 16,
               "minimum": 1,
               "type": "number"
             }
           },
+          "required": [
+            "target"
+          ],
           "then": {
             "allOf": [
               {
@@ -204,6 +277,68 @@
                   "required": [
                     "coord_space"
                   ]
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "target": {
+                      "const": "browser"
+                    }
+                  },
+                  "required": [
+                    "target"
+                  ]
+                },
+                "then": {
+                  "required": [
+                    "task_id",
+                    "page"
+                  ]
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "target": {
+                      "const": "phone"
+                    }
+                  },
+                  "required": [
+                    "target"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "page": false,
+                    "task_id": false
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "target": {
+                      "const": "browser"
+                    }
+                  },
+                  "required": [
+                    "target"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "center_x": false,
+                    "center_y": false,
+                    "coord_space": false,
+                    "crop": false,
+                    "grid": false,
+                    "grid_step": false,
+                    "max_width": false,
+                    "quality": false,
+                    "screenshot_id": false,
+                    "zoom": false
+                  }
                 }
               },
               {
@@ -277,643 +412,19 @@
           },
           "type": "object"
         },
-        "name": "phone_screenshot"
+        "name": "screenshot"
       },
       {
-        "description": "Click once by one mode only: node_id (preferred), top-level selector, target selector alias (same shape as phone_type.target; do not mix with top-level selector keys), or x/y. Multiple matches without index return ambiguous_selector with candidates[].node_id.",
+        "description": "Check API version, device availability and owner return before resuming.",
         "inputSchema": {
           "additionalProperties": false,
-          "if": {
-            "type": "object"
-          },
-          "properties": {
-            "class": {
-              "minLength": 1,
-              "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-              "type": "string"
-            },
-            "clickable": {
-              "description": "Node or clickable ancestor.",
-              "type": "boolean"
-            },
-            "coord_space": {
-              "description": "With coordinates only. Defaults to screen.",
-              "enum": [
-                "screen",
-                "screenshot"
-              ],
-              "type": "string"
-            },
-            "desc": {
-              "minLength": 1,
-              "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-              "type": "string"
-            },
-            "double_click": {
-              "default": false,
-              "description": "Do not combine with long_click.",
-              "type": "boolean"
-            },
-            "editable": {
-              "description": "Editable state.",
-              "type": "boolean"
-            },
-            "hint": {
-              "minLength": 1,
-              "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-              "type": "string"
-            },
-            "index": {
-              "description": "0-based reading order.",
-              "maximum": 2147483647,
-              "minimum": 0,
-              "type": "integer"
-            },
-            "long_click": {
-              "default": false,
-              "description": "Do not combine with double_click.",
-              "type": "boolean"
-            },
-            "node_id": {
-              "description": "ID from the current tree.",
-              "maximum": 2147483647,
-              "minimum": 1,
-              "type": "integer"
-            },
-            "res_id": {
-              "description": "Resource id. One leading # is stripped.",
-              "minLength": 1,
-              "pattern": "[^#\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]|#[\\s\\S]*#",
-              "type": "string"
-            },
-            "return_screenshot": {
-              "default": false,
-              "description": "Attach full-screen JPEG after sent action (Android 11+). Never repeat action on screenshot_error.",
-              "type": "boolean"
-            },
-            "return_tree": {
-              "default": true,
-              "type": "boolean"
-            },
-            "screenshot_id": {
-              "description": "JPEG id (requires coord_space:\"screenshot\").",
-              "minLength": 1,
-              "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-              "type": "string"
-            },
-            "settle": {
-              "description": "Default normal when returning a tree. Explicit settle also waits without a tree.",
-              "enum": [
-                "normal",
-                "fast",
-                "none"
-              ],
-              "type": "string"
-            },
-            "target": {
-              "additionalProperties": false,
-              "anyOf": [
-                {
-                  "required": [
-                    "text"
-                  ]
-                },
-                {
-                  "required": [
-                    "desc"
-                  ]
-                },
-                {
-                  "required": [
-                    "hint"
-                  ]
-                },
-                {
-                  "required": [
-                    "text_regex"
-                  ]
-                },
-                {
-                  "required": [
-                    "res_id"
-                  ]
-                },
-                {
-                  "required": [
-                    "class"
-                  ]
-                },
-                {
-                  "required": [
-                    "editable"
-                  ]
-                },
-                {
-                  "required": [
-                    "clickable"
-                  ]
-                }
-              ],
-              "description": "Text or selector. Do not mix with top-level selector keys.",
-              "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-              "properties": {
-                "class": {
-                  "minLength": 1,
-                  "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-                  "type": "string"
-                },
-                "clickable": {
-                  "description": "Node or clickable ancestor.",
-                  "type": "boolean"
-                },
-                "desc": {
-                  "minLength": 1,
-                  "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-                  "type": "string"
-                },
-                "editable": {
-                  "description": "Editable state.",
-                  "type": "boolean"
-                },
-                "hint": {
-                  "minLength": 1,
-                  "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-                  "type": "string"
-                },
-                "index": {
-                  "description": "0-based reading order.",
-                  "maximum": 2147483647,
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "res_id": {
-                  "description": "Resource id. One leading # is stripped.",
-                  "minLength": 1,
-                  "pattern": "[^#\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]|#[\\s\\S]*#",
-                  "type": "string"
-                },
-                "text": {
-                  "minLength": 1,
-                  "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-                  "type": "string"
-                },
-                "text_regex": {
-                  "description": "Android regular expression, up to 500 UTF-16 units. Complexity limits apply.",
-                  "maxLength": 500,
-                  "minLength": 1,
-                  "type": "string"
-                },
-                "within": {
-                  "additionalProperties": false,
-                  "anyOf": [
-                    {
-                      "required": [
-                        "text"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "desc"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "hint"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "text_regex"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "res_id"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "class"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "editable"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "clickable"
-                      ]
-                    }
-                  ],
-                  "description": "Container text, #res_id or selector.",
-                  "pattern": "[^#\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]|#[\\s\\S]*#",
-                  "properties": {
-                    "class": {
-                      "minLength": 1,
-                      "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-                      "type": "string"
-                    },
-                    "clickable": {
-                      "description": "Node or clickable ancestor.",
-                      "type": "boolean"
-                    },
-                    "desc": {
-                      "minLength": 1,
-                      "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-                      "type": "string"
-                    },
-                    "editable": {
-                      "description": "Editable state.",
-                      "type": "boolean"
-                    },
-                    "hint": {
-                      "minLength": 1,
-                      "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-                      "type": "string"
-                    },
-                    "res_id": {
-                      "description": "Resource id. One leading # is stripped.",
-                      "minLength": 1,
-                      "pattern": "[^#\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]|#[\\s\\S]*#",
-                      "type": "string"
-                    },
-                    "text": {
-                      "minLength": 1,
-                      "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-                      "type": "string"
-                    },
-                    "text_regex": {
-                      "description": "Android regular expression, up to 500 UTF-16 units. Complexity limits apply.",
-                      "maxLength": 500,
-                      "minLength": 1,
-                      "type": "string"
-                    }
-                  },
-                  "type": [
-                    "string",
-                    "object"
-                  ]
-                }
-              },
-              "type": [
-                "string",
-                "object"
-              ]
-            },
-            "text": {
-              "minLength": 1,
-              "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-              "type": "string"
-            },
-            "text_regex": {
-              "description": "Android regular expression, up to 500 UTF-16 units. Complexity limits apply.",
-              "maxLength": 500,
-              "minLength": 1,
-              "type": "string"
-            },
-            "within": {
-              "additionalProperties": false,
-              "anyOf": [
-                {
-                  "required": [
-                    "text"
-                  ]
-                },
-                {
-                  "required": [
-                    "desc"
-                  ]
-                },
-                {
-                  "required": [
-                    "hint"
-                  ]
-                },
-                {
-                  "required": [
-                    "text_regex"
-                  ]
-                },
-                {
-                  "required": [
-                    "res_id"
-                  ]
-                },
-                {
-                  "required": [
-                    "class"
-                  ]
-                },
-                {
-                  "required": [
-                    "editable"
-                  ]
-                },
-                {
-                  "required": [
-                    "clickable"
-                  ]
-                }
-              ],
-              "description": "Container text, #res_id or selector.",
-              "pattern": "[^#\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]|#[\\s\\S]*#",
-              "properties": {
-                "class": {
-                  "minLength": 1,
-                  "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-                  "type": "string"
-                },
-                "clickable": {
-                  "description": "Node or clickable ancestor.",
-                  "type": "boolean"
-                },
-                "desc": {
-                  "minLength": 1,
-                  "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-                  "type": "string"
-                },
-                "editable": {
-                  "description": "Editable state.",
-                  "type": "boolean"
-                },
-                "hint": {
-                  "minLength": 1,
-                  "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-                  "type": "string"
-                },
-                "res_id": {
-                  "description": "Resource id. One leading # is stripped.",
-                  "minLength": 1,
-                  "pattern": "[^#\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]|#[\\s\\S]*#",
-                  "type": "string"
-                },
-                "text": {
-                  "minLength": 1,
-                  "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-                  "type": "string"
-                },
-                "text_regex": {
-                  "description": "Android regular expression, up to 500 UTF-16 units. Complexity limits apply.",
-                  "maxLength": 500,
-                  "minLength": 1,
-                  "type": "string"
-                }
-              },
-              "type": [
-                "string",
-                "object"
-              ]
-            },
-            "x": {
-              "description": "Pixel inside the selected viewport.",
-              "maximum": 2147483647,
-              "minimum": 0,
-              "type": "integer"
-            },
-            "y": {
-              "description": "Pixel inside the selected viewport.",
-              "maximum": 2147483647,
-              "minimum": 0,
-              "type": "integer"
-            }
-          },
-          "then": {
-            "allOf": [
-              {
-                "if": {
-                  "required": [
-                    "screenshot_id"
-                  ]
-                },
-                "then": {
-                  "properties": {
-                    "coord_space": {
-                      "const": "screenshot"
-                    }
-                  },
-                  "required": [
-                    "coord_space"
-                  ]
-                }
-              },
-              {
-                "if": {
-                  "required": [
-                    "target"
-                  ]
-                },
-                "then": {
-                  "properties": {
-                    "class": false,
-                    "clickable": false,
-                    "desc": false,
-                    "editable": false,
-                    "hint": false,
-                    "index": false,
-                    "res_id": false,
-                    "text": false,
-                    "text_regex": false,
-                    "within": false
-                  }
-                }
-              },
-              {
-                "if": {
-                  "anyOf": [
-                    {
-                      "required": [
-                        "within"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "index"
-                      ]
-                    }
-                  ]
-                },
-                "then": {
-                  "anyOf": [
-                    {
-                      "required": [
-                        "text"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "desc"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "hint"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "text_regex"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "res_id"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "class"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "editable"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "clickable"
-                      ]
-                    }
-                  ]
-                }
-              },
-              {
-                "if": {
-                  "anyOf": [
-                    {
-                      "required": [
-                        "x"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "y"
-                      ]
-                    }
-                  ]
-                },
-                "then": {
-                  "required": [
-                    "x",
-                    "y"
-                  ]
-                }
-              },
-              {
-                "if": {
-                  "anyOf": [
-                    {
-                      "required": [
-                        "coord_space"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "screenshot_id"
-                      ]
-                    }
-                  ]
-                },
-                "then": {
-                  "required": [
-                    "x",
-                    "y"
-                  ]
-                }
-              },
-              {
-                "oneOf": [
-                  {
-                    "required": [
-                      "node_id"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "target"
-                    ]
-                  },
-                  {
-                    "anyOf": [
-                      {
-                        "required": [
-                          "text"
-                        ]
-                      },
-                      {
-                        "required": [
-                          "desc"
-                        ]
-                      },
-                      {
-                        "required": [
-                          "hint"
-                        ]
-                      },
-                      {
-                        "required": [
-                          "text_regex"
-                        ]
-                      },
-                      {
-                        "required": [
-                          "res_id"
-                        ]
-                      },
-                      {
-                        "required": [
-                          "class"
-                        ]
-                      },
-                      {
-                        "required": [
-                          "editable"
-                        ]
-                      },
-                      {
-                        "required": [
-                          "clickable"
-                        ]
-                      }
-                    ]
-                  },
-                  {
-                    "required": [
-                      "x",
-                      "y"
-                    ]
-                  }
-                ]
-              },
-              {
-                "if": {
-                  "properties": {
-                    "long_click": {
-                      "const": true
-                    }
-                  },
-                  "required": [
-                    "long_click"
-                  ]
-                },
-                "then": {
-                  "properties": {
-                    "double_click": {
-                      "const": false
-                    }
-                  }
-                }
-              }
-            ]
-          },
+          "properties": {},
           "type": "object"
         },
-        "name": "phone_click"
+        "name": "status"
       },
       {
-        "description": "Read or replace the phone's clipboard text only when requested. Read briefly takes focus on Android 10+ and refuses sensitive clips. Write overwrites the clipboard and may remain in keyboard history. It does not paste.",
+        "description": "Manage named TypeScript. Save with target and optional args_schema (field name to {type, optional?, properties?, items?}, empty if omitted). Saves are typechecked. Changes apply immediately to all paired clients.",
         "inputSchema": {
           "additionalProperties": false,
           "if": {
@@ -922,13 +433,128 @@
           "properties": {
             "action": {
               "enum": [
-                "read",
-                "write"
+                "list",
+                "get",
+                "save",
+                "delete"
               ],
               "type": "string"
             },
-            "text": {
-              "description": "Required for write only.",
+            "args_schema": {
+              "$defs": {
+                "field": {
+                  "additionalProperties": false,
+                  "allOf": [
+                    {
+                      "if": {
+                        "properties": {
+                          "type": {
+                            "const": "array"
+                          }
+                        },
+                        "required": [
+                          "type"
+                        ]
+                      },
+                      "then": {
+                        "required": [
+                          "items"
+                        ]
+                      }
+                    },
+                    {
+                      "if": {
+                        "required": [
+                          "items"
+                        ]
+                      },
+                      "then": {
+                        "properties": {
+                          "type": {
+                            "const": "array"
+                          }
+                        },
+                        "required": [
+                          "type"
+                        ]
+                      }
+                    },
+                    {
+                      "if": {
+                        "required": [
+                          "properties"
+                        ]
+                      },
+                      "then": {
+                        "properties": {
+                          "type": {
+                            "const": "object"
+                          }
+                        },
+                        "required": [
+                          "type"
+                        ]
+                      }
+                    }
+                  ],
+                  "properties": {
+                    "items": {
+                      "$ref": "#/properties/args_schema/$defs/field"
+                    },
+                    "optional": {
+                      "type": "boolean"
+                    },
+                    "properties": {
+                      "additionalProperties": {
+                        "$ref": "#/properties/args_schema/$defs/field"
+                      },
+                      "type": "object"
+                    },
+                    "type": {
+                      "enum": [
+                        "string",
+                        "number",
+                        "boolean",
+                        "null",
+                        "object",
+                        "array"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "type"
+                  ],
+                  "type": "object"
+                }
+              },
+              "additionalProperties": {
+                "$ref": "#/properties/args_schema/$defs/field"
+              },
+              "type": "object"
+            },
+            "code": {
+              "description": "Non-blank TypeScript body (<= 32 KiB UTF-8).",
+              "maxLength": 32768,
+              "minLength": 1,
+              "pattern": "[^\\u0009-\\u000d\\u0020\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]",
+              "type": "string"
+            },
+            "description": {
+              "description": "Omitted or blank uses the leading // comment.",
+              "maxLength": 500,
+              "type": "string"
+            },
+            "name": {
+              "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+              "type": "string"
+            },
+            "target": {
+              "enum": [
+                "phone",
+                "browser",
+                "both"
+              ],
               "type": "string"
             }
           },
@@ -941,7 +567,7 @@
                 "if": {
                   "properties": {
                     "action": {
-                      "const": "read"
+                      "const": "list"
                     }
                   },
                   "required": [
@@ -950,7 +576,11 @@
                 },
                 "then": {
                   "properties": {
-                    "text": false
+                    "args_schema": false,
+                    "code": false,
+                    "description": false,
+                    "name": false,
+                    "target": false
                   }
                 }
               },
@@ -958,7 +588,7 @@
                 "if": {
                   "properties": {
                     "action": {
-                      "const": "write"
+                      "const": "get"
                     }
                   },
                   "required": [
@@ -967,18 +597,230 @@
                 },
                 "then": {
                   "required": [
-                    "text"
+                    "name"
                   ]
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "action": {
+                      "const": "get"
+                    }
+                  },
+                  "required": [
+                    "action"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "args_schema": false,
+                    "code": false,
+                    "description": false,
+                    "target": false
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "action": {
+                      "const": "save"
+                    }
+                  },
+                  "required": [
+                    "action"
+                  ]
+                },
+                "then": {
+                  "required": [
+                    "name",
+                    "code",
+                    "target"
+                  ]
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "action": {
+                      "const": "delete"
+                    }
+                  },
+                  "required": [
+                    "action"
+                  ]
+                },
+                "then": {
+                  "required": [
+                    "name"
+                  ]
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "action": {
+                      "const": "delete"
+                    }
+                  },
+                  "required": [
+                    "action"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "args_schema": false,
+                    "code": false,
+                    "description": false,
+                    "target": false
+                  }
                 }
               }
             ]
           },
           "type": "object"
         },
-        "name": "phone_clipboard"
+        "name": "scripts"
       },
       {
-        "description": "Transfer files between the agent and the phone (needs phone:control, no screen lease). Actions: \"copy\" saves a client-bound file_id (from phone_screenshot, return_screenshot, or POST /files) to \"gallery\" (Pictures/DroidPod, JPEG/PNG/WebP) or \"downloads\" (Download/DroidPod, images/PDF/TXT/CSV); \"write\" saves an inline Base64 file (<= 700 KiB) with unique operation_id for idempotent retries (never overwrites; upload larger files up to 8 MiB via POST /files then copy); \"list\" lists owner-confirmed Android Share Inbox files (location:\"inbox\") or this client's active handles (location:\"handles\"); \"get\" fetches an inbox file or caller handle (inline Base64 <= 700 KiB, or encoding:\"metadata\" + GET /files/{id} for larger files).",
+        "description": "Invite the owner for a manual step. Share the URL with the owner and stop operating. Only phone control can return automatically after five idle minutes and a confirmed Home screen. Check status and wait while owner_control is true or take_control is pending. Then verify the manual step on a fresh screen.",
+        "inputSchema": {
+          "additionalProperties": false,
+          "if": {
+            "type": "object"
+          },
+          "properties": {
+            "page": {
+              "pattern": "^p[1-9][0-9]{0,9}$",
+              "type": "string"
+            },
+            "target": {
+              "enum": [
+                "phone",
+                "browser"
+              ],
+              "type": "string"
+            },
+            "task_id": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "target"
+          ],
+          "then": {
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "target": {
+                      "const": "browser"
+                    }
+                  },
+                  "required": [
+                    "target"
+                  ]
+                },
+                "then": {
+                  "required": [
+                    "task_id",
+                    "page"
+                  ]
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "target": {
+                      "const": "phone"
+                    }
+                  },
+                  "required": [
+                    "target"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "page": false,
+                    "task_id": false
+                  }
+                }
+              }
+            ]
+          },
+          "type": "object"
+        },
+        "name": "request_control"
+      },
+      {
+        "description": "Give up your phone lease or finish a browser task by task_id. Cancels your unclaimed invitation. Cannot end owner control.",
+        "inputSchema": {
+          "additionalProperties": false,
+          "if": {
+            "type": "object"
+          },
+          "properties": {
+            "target": {
+              "enum": [
+                "phone",
+                "browser"
+              ],
+              "type": "string"
+            },
+            "task_id": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "target"
+          ],
+          "then": {
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "target": {
+                      "const": "browser"
+                    }
+                  },
+                  "required": [
+                    "target"
+                  ]
+                },
+                "then": {
+                  "required": [
+                    "task_id"
+                  ]
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "target": {
+                      "const": "phone"
+                    }
+                  },
+                  "required": [
+                    "target"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "task_id": false
+                  }
+                }
+              }
+            ]
+          },
+          "type": "object"
+        },
+        "name": "release"
+      },
+      {
+        "description": "Client-bound Android files. Inline up to 700 KiB, POST/GET /files up to 8 MiB. Reuse operation_id for retries.",
         "inputSchema": {
           "additionalProperties": false,
           "if": {
@@ -1235,2394 +1077,16 @@
           },
           "type": "object"
         },
-        "name": "phone_files"
+        "name": "files"
       },
       {
-        "description": "Type Unicode text into focused field, node_id, or target selector (put selector keys inside target, never top-level). Replaces unless append:true. Check value_matches; never resend if submit_sent:true; on no_ime_action click Send.",
-        "inputSchema": {
-          "additionalProperties": false,
-          "if": {
-            "type": "object"
-          },
-          "properties": {
-            "append": {
-              "default": false,
-              "type": "boolean"
-            },
-            "ime_fallback": {
-              "default": false,
-              "description": "Android 13+ direct IME fallback for non-password text only. Inactive with node_id, target or visible editable fields.",
-              "type": "boolean"
-            },
-            "node_id": {
-              "description": "ID from the current tree.",
-              "maximum": 2147483647,
-              "minimum": 1,
-              "type": "integer"
-            },
-            "return_tree": {
-              "default": true,
-              "type": "boolean"
-            },
-            "settle": {
-              "description": "Default normal when returning a tree. Explicit settle also waits without a tree.",
-              "enum": [
-                "normal",
-                "fast",
-                "none"
-              ],
-              "type": "string"
-            },
-            "submit": {
-              "default": false,
-              "description": "Trigger IME action.",
-              "type": "boolean"
-            },
-            "target": {
-              "additionalProperties": false,
-              "anyOf": [
-                {
-                  "required": [
-                    "text"
-                  ]
-                },
-                {
-                  "required": [
-                    "desc"
-                  ]
-                },
-                {
-                  "required": [
-                    "hint"
-                  ]
-                },
-                {
-                  "required": [
-                    "text_regex"
-                  ]
-                },
-                {
-                  "required": [
-                    "res_id"
-                  ]
-                },
-                {
-                  "required": [
-                    "class"
-                  ]
-                },
-                {
-                  "required": [
-                    "editable"
-                  ]
-                },
-                {
-                  "required": [
-                    "clickable"
-                  ]
-                }
-              ],
-              "description": "Input field text or selector.",
-              "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-              "properties": {
-                "class": {
-                  "minLength": 1,
-                  "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-                  "type": "string"
-                },
-                "clickable": {
-                  "description": "Node or clickable ancestor.",
-                  "type": "boolean"
-                },
-                "desc": {
-                  "minLength": 1,
-                  "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-                  "type": "string"
-                },
-                "editable": {
-                  "const": true,
-                  "type": "boolean"
-                },
-                "hint": {
-                  "minLength": 1,
-                  "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-                  "type": "string"
-                },
-                "index": {
-                  "description": "0-based reading order.",
-                  "maximum": 2147483647,
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "res_id": {
-                  "description": "Resource id. One leading # is stripped.",
-                  "minLength": 1,
-                  "pattern": "[^#\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]|#[\\s\\S]*#",
-                  "type": "string"
-                },
-                "text": {
-                  "minLength": 1,
-                  "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-                  "type": "string"
-                },
-                "text_regex": {
-                  "description": "Android regular expression, up to 500 UTF-16 units. Complexity limits apply.",
-                  "maxLength": 500,
-                  "minLength": 1,
-                  "type": "string"
-                },
-                "within": {
-                  "additionalProperties": false,
-                  "anyOf": [
-                    {
-                      "required": [
-                        "text"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "desc"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "hint"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "text_regex"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "res_id"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "class"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "editable"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "clickable"
-                      ]
-                    }
-                  ],
-                  "description": "Container text, #res_id or selector.",
-                  "pattern": "[^#\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]|#[\\s\\S]*#",
-                  "properties": {
-                    "class": {
-                      "minLength": 1,
-                      "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-                      "type": "string"
-                    },
-                    "clickable": {
-                      "description": "Node or clickable ancestor.",
-                      "type": "boolean"
-                    },
-                    "desc": {
-                      "minLength": 1,
-                      "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-                      "type": "string"
-                    },
-                    "editable": {
-                      "description": "Editable state.",
-                      "type": "boolean"
-                    },
-                    "hint": {
-                      "minLength": 1,
-                      "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-                      "type": "string"
-                    },
-                    "res_id": {
-                      "description": "Resource id. One leading # is stripped.",
-                      "minLength": 1,
-                      "pattern": "[^#\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]|#[\\s\\S]*#",
-                      "type": "string"
-                    },
-                    "text": {
-                      "minLength": 1,
-                      "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-                      "type": "string"
-                    },
-                    "text_regex": {
-                      "description": "Android regular expression, up to 500 UTF-16 units. Complexity limits apply.",
-                      "maxLength": 500,
-                      "minLength": 1,
-                      "type": "string"
-                    }
-                  },
-                  "type": [
-                    "string",
-                    "object"
-                  ]
-                }
-              },
-              "type": [
-                "string",
-                "object"
-              ]
-            },
-            "text": {
-              "description": "Empty replaces with empty text. Omit only for submit:true.",
-              "type": "string"
-            }
-          },
-          "then": {
-            "allOf": [
-              {
-                "if": {
-                  "required": [
-                    "target"
-                  ]
-                },
-                "then": {
-                  "properties": {
-                    "node_id": false
-                  }
-                }
-              },
-              {
-                "anyOf": [
-                  {
-                    "required": [
-                      "text"
-                    ]
-                  },
-                  {
-                    "properties": {
-                      "submit": {
-                        "const": true
-                      }
-                    },
-                    "required": [
-                      "submit"
-                    ]
-                  }
-                ]
-              },
-              {
-                "if": {
-                  "properties": {
-                    "append": {
-                      "const": true
-                    }
-                  },
-                  "required": [
-                    "append"
-                  ]
-                },
-                "then": {
-                  "required": [
-                    "text"
-                  ]
-                }
-              }
-            ]
-          },
-          "type": "object"
-        },
-        "name": "phone_type"
-      },
-      {
-        "description": "Scroll by direction (optionally node_id or until_text -> found/match.node_id) OR swipe by x1,y1,x2,y2 — do not mix modes.",
-        "inputSchema": {
-          "additionalProperties": false,
-          "if": {
-            "type": "object"
-          },
-          "properties": {
-            "coord_space": {
-              "description": "With coordinates only. Defaults to screen.",
-              "enum": [
-                "screen",
-                "screenshot"
-              ],
-              "type": "string"
-            },
-            "direction": {
-              "description": "Directional scroll only. Defaults to down.",
-              "enum": [
-                "down",
-                "up",
-                "left",
-                "right"
-              ],
-              "type": "string"
-            },
-            "duration_ms": {
-              "description": "Coordinate swipe only. Defaults to 300 ms.",
-              "maximum": 3000,
-              "minimum": 50,
-              "type": "integer"
-            },
-            "exact": {
-              "description": "Requires until_text. Defaults to false.",
-              "type": "boolean"
-            },
-            "max_scrolls": {
-              "description": "With until_text only. Defaults to 8.",
-              "maximum": 25,
-              "minimum": 1,
-              "type": "integer"
-            },
-            "node_id": {
-              "description": "ID from the current tree.",
-              "maximum": 2147483647,
-              "minimum": 1,
-              "type": "integer"
-            },
-            "return_tree": {
-              "default": true,
-              "type": "boolean"
-            },
-            "screenshot_id": {
-              "description": "JPEG id (requires coord_space:\"screenshot\").",
-              "minLength": 1,
-              "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-              "type": "string"
-            },
-            "settle": {
-              "description": "Default normal when returning a tree. Explicit settle also waits without a tree.",
-              "enum": [
-                "normal",
-                "fast",
-                "none"
-              ],
-              "type": "string"
-            },
-            "until_text": {
-              "description": "Scroll until visible (ignores input fields).",
-              "minLength": 1,
-              "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-              "type": "string"
-            },
-            "x1": {
-              "description": "Pixel inside the selected viewport.",
-              "maximum": 2147483647,
-              "minimum": 0,
-              "type": "integer"
-            },
-            "x2": {
-              "description": "Pixel inside the selected viewport.",
-              "maximum": 2147483647,
-              "minimum": 0,
-              "type": "integer"
-            },
-            "y1": {
-              "description": "Pixel inside the selected viewport.",
-              "maximum": 2147483647,
-              "minimum": 0,
-              "type": "integer"
-            },
-            "y2": {
-              "description": "Pixel inside the selected viewport.",
-              "maximum": 2147483647,
-              "minimum": 0,
-              "type": "integer"
-            }
-          },
-          "then": {
-            "allOf": [
-              {
-                "if": {
-                  "required": [
-                    "screenshot_id"
-                  ]
-                },
-                "then": {
-                  "properties": {
-                    "coord_space": {
-                      "const": "screenshot"
-                    }
-                  },
-                  "required": [
-                    "coord_space"
-                  ]
-                }
-              },
-              {
-                "if": {
-                  "anyOf": [
-                    {
-                      "required": [
-                        "x1"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "x2"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "y1"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "y2"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "coord_space"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "screenshot_id"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "duration_ms"
-                      ]
-                    }
-                  ]
-                },
-                "then": {
-                  "required": [
-                    "x1",
-                    "y1",
-                    "x2",
-                    "y2"
-                  ]
-                }
-              },
-              {
-                "if": {
-                  "required": [
-                    "x1"
-                  ]
-                },
-                "then": {
-                  "properties": {
-                    "direction": false,
-                    "exact": false,
-                    "max_scrolls": false,
-                    "node_id": false,
-                    "until_text": false
-                  }
-                }
-              },
-              {
-                "if": {
-                  "anyOf": [
-                    {
-                      "required": [
-                        "max_scrolls"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "exact"
-                      ]
-                    }
-                  ]
-                },
-                "then": {
-                  "required": [
-                    "until_text"
-                  ]
-                }
-              }
-            ]
-          },
-          "type": "object"
-        },
-        "name": "phone_scroll"
-      },
-      {
-        "description": "Drag from one start (from_node_id, from selector, or x1/y1) to one end (to_node_id, to selector, or x2/y2). Default hold_ms:500 for long-press drags; hold_ms:0 for sliders/canvases.",
-        "inputSchema": {
-          "additionalProperties": false,
-          "if": {
-            "type": "object"
-          },
-          "properties": {
-            "coord_space": {
-              "description": "With coordinates only. Defaults to screen.",
-              "enum": [
-                "screen",
-                "screenshot"
-              ],
-              "type": "string"
-            },
-            "duration_ms": {
-              "default": 500,
-              "maximum": 5000,
-              "minimum": 50,
-              "type": "integer"
-            },
-            "from": {
-              "additionalProperties": false,
-              "anyOf": [
-                {
-                  "required": [
-                    "text"
-                  ]
-                },
-                {
-                  "required": [
-                    "desc"
-                  ]
-                },
-                {
-                  "required": [
-                    "hint"
-                  ]
-                },
-                {
-                  "required": [
-                    "text_regex"
-                  ]
-                },
-                {
-                  "required": [
-                    "res_id"
-                  ]
-                },
-                {
-                  "required": [
-                    "class"
-                  ]
-                },
-                {
-                  "required": [
-                    "editable"
-                  ]
-                },
-                {
-                  "required": [
-                    "clickable"
-                  ]
-                }
-              ],
-              "description": "Start text or selector.",
-              "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-              "properties": {
-                "class": {
-                  "minLength": 1,
-                  "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-                  "type": "string"
-                },
-                "clickable": {
-                  "description": "Node or clickable ancestor.",
-                  "type": "boolean"
-                },
-                "desc": {
-                  "minLength": 1,
-                  "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-                  "type": "string"
-                },
-                "editable": {
-                  "description": "Editable state.",
-                  "type": "boolean"
-                },
-                "hint": {
-                  "minLength": 1,
-                  "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-                  "type": "string"
-                },
-                "index": {
-                  "description": "0-based reading order.",
-                  "maximum": 2147483647,
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "res_id": {
-                  "description": "Resource id. One leading # is stripped.",
-                  "minLength": 1,
-                  "pattern": "[^#\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]|#[\\s\\S]*#",
-                  "type": "string"
-                },
-                "text": {
-                  "minLength": 1,
-                  "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-                  "type": "string"
-                },
-                "text_regex": {
-                  "description": "Android regular expression, up to 500 UTF-16 units. Complexity limits apply.",
-                  "maxLength": 500,
-                  "minLength": 1,
-                  "type": "string"
-                },
-                "within": {
-                  "additionalProperties": false,
-                  "anyOf": [
-                    {
-                      "required": [
-                        "text"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "desc"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "hint"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "text_regex"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "res_id"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "class"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "editable"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "clickable"
-                      ]
-                    }
-                  ],
-                  "description": "Container text, #res_id or selector.",
-                  "pattern": "[^#\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]|#[\\s\\S]*#",
-                  "properties": {
-                    "class": {
-                      "minLength": 1,
-                      "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-                      "type": "string"
-                    },
-                    "clickable": {
-                      "description": "Node or clickable ancestor.",
-                      "type": "boolean"
-                    },
-                    "desc": {
-                      "minLength": 1,
-                      "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-                      "type": "string"
-                    },
-                    "editable": {
-                      "description": "Editable state.",
-                      "type": "boolean"
-                    },
-                    "hint": {
-                      "minLength": 1,
-                      "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-                      "type": "string"
-                    },
-                    "res_id": {
-                      "description": "Resource id. One leading # is stripped.",
-                      "minLength": 1,
-                      "pattern": "[^#\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]|#[\\s\\S]*#",
-                      "type": "string"
-                    },
-                    "text": {
-                      "minLength": 1,
-                      "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-                      "type": "string"
-                    },
-                    "text_regex": {
-                      "description": "Android regular expression, up to 500 UTF-16 units. Complexity limits apply.",
-                      "maxLength": 500,
-                      "minLength": 1,
-                      "type": "string"
-                    }
-                  },
-                  "type": [
-                    "string",
-                    "object"
-                  ]
-                }
-              },
-              "type": [
-                "string",
-                "object"
-              ]
-            },
-            "from_node_id": {
-              "description": "ID from the current tree.",
-              "maximum": 2147483647,
-              "minimum": 1,
-              "type": "integer"
-            },
-            "hold_ms": {
-              "default": 500,
-              "maximum": 3000,
-              "minimum": 0,
-              "type": "integer"
-            },
-            "return_screenshot": {
-              "default": false,
-              "description": "Attach full-screen JPEG after sent action (Android 11+). Never repeat action on screenshot_error.",
-              "type": "boolean"
-            },
-            "return_tree": {
-              "default": true,
-              "type": "boolean"
-            },
-            "screenshot_id": {
-              "description": "JPEG id (requires coord_space:\"screenshot\").",
-              "minLength": 1,
-              "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-              "type": "string"
-            },
-            "settle": {
-              "description": "Default normal when returning a tree. Explicit settle also waits without a tree.",
-              "enum": [
-                "normal",
-                "fast",
-                "none"
-              ],
-              "type": "string"
-            },
-            "to": {
-              "additionalProperties": false,
-              "anyOf": [
-                {
-                  "required": [
-                    "text"
-                  ]
-                },
-                {
-                  "required": [
-                    "desc"
-                  ]
-                },
-                {
-                  "required": [
-                    "hint"
-                  ]
-                },
-                {
-                  "required": [
-                    "text_regex"
-                  ]
-                },
-                {
-                  "required": [
-                    "res_id"
-                  ]
-                },
-                {
-                  "required": [
-                    "class"
-                  ]
-                },
-                {
-                  "required": [
-                    "editable"
-                  ]
-                },
-                {
-                  "required": [
-                    "clickable"
-                  ]
-                }
-              ],
-              "description": "End text or selector.",
-              "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-              "properties": {
-                "class": {
-                  "minLength": 1,
-                  "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-                  "type": "string"
-                },
-                "clickable": {
-                  "description": "Node or clickable ancestor.",
-                  "type": "boolean"
-                },
-                "desc": {
-                  "minLength": 1,
-                  "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-                  "type": "string"
-                },
-                "editable": {
-                  "description": "Editable state.",
-                  "type": "boolean"
-                },
-                "hint": {
-                  "minLength": 1,
-                  "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-                  "type": "string"
-                },
-                "index": {
-                  "description": "0-based reading order.",
-                  "maximum": 2147483647,
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "res_id": {
-                  "description": "Resource id. One leading # is stripped.",
-                  "minLength": 1,
-                  "pattern": "[^#\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]|#[\\s\\S]*#",
-                  "type": "string"
-                },
-                "text": {
-                  "minLength": 1,
-                  "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-                  "type": "string"
-                },
-                "text_regex": {
-                  "description": "Android regular expression, up to 500 UTF-16 units. Complexity limits apply.",
-                  "maxLength": 500,
-                  "minLength": 1,
-                  "type": "string"
-                },
-                "within": {
-                  "additionalProperties": false,
-                  "anyOf": [
-                    {
-                      "required": [
-                        "text"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "desc"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "hint"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "text_regex"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "res_id"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "class"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "editable"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "clickable"
-                      ]
-                    }
-                  ],
-                  "description": "Container text, #res_id or selector.",
-                  "pattern": "[^#\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]|#[\\s\\S]*#",
-                  "properties": {
-                    "class": {
-                      "minLength": 1,
-                      "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-                      "type": "string"
-                    },
-                    "clickable": {
-                      "description": "Node or clickable ancestor.",
-                      "type": "boolean"
-                    },
-                    "desc": {
-                      "minLength": 1,
-                      "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-                      "type": "string"
-                    },
-                    "editable": {
-                      "description": "Editable state.",
-                      "type": "boolean"
-                    },
-                    "hint": {
-                      "minLength": 1,
-                      "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-                      "type": "string"
-                    },
-                    "res_id": {
-                      "description": "Resource id. One leading # is stripped.",
-                      "minLength": 1,
-                      "pattern": "[^#\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]|#[\\s\\S]*#",
-                      "type": "string"
-                    },
-                    "text": {
-                      "minLength": 1,
-                      "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-                      "type": "string"
-                    },
-                    "text_regex": {
-                      "description": "Android regular expression, up to 500 UTF-16 units. Complexity limits apply.",
-                      "maxLength": 500,
-                      "minLength": 1,
-                      "type": "string"
-                    }
-                  },
-                  "type": [
-                    "string",
-                    "object"
-                  ]
-                }
-              },
-              "type": [
-                "string",
-                "object"
-              ]
-            },
-            "to_node_id": {
-              "description": "ID from the current tree.",
-              "maximum": 2147483647,
-              "minimum": 1,
-              "type": "integer"
-            },
-            "x1": {
-              "description": "Pixel inside the selected viewport.",
-              "maximum": 2147483647,
-              "minimum": 0,
-              "type": "integer"
-            },
-            "x2": {
-              "description": "Pixel inside the selected viewport.",
-              "maximum": 2147483647,
-              "minimum": 0,
-              "type": "integer"
-            },
-            "y1": {
-              "description": "Pixel inside the selected viewport.",
-              "maximum": 2147483647,
-              "minimum": 0,
-              "type": "integer"
-            },
-            "y2": {
-              "description": "Pixel inside the selected viewport.",
-              "maximum": 2147483647,
-              "minimum": 0,
-              "type": "integer"
-            }
-          },
-          "then": {
-            "allOf": [
-              {
-                "if": {
-                  "required": [
-                    "screenshot_id"
-                  ]
-                },
-                "then": {
-                  "properties": {
-                    "coord_space": {
-                      "const": "screenshot"
-                    }
-                  },
-                  "required": [
-                    "coord_space"
-                  ]
-                }
-              },
-              {
-                "if": {
-                  "anyOf": [
-                    {
-                      "required": [
-                        "x1"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "y1"
-                      ]
-                    }
-                  ]
-                },
-                "then": {
-                  "required": [
-                    "x1",
-                    "y1"
-                  ]
-                }
-              },
-              {
-                "oneOf": [
-                  {
-                    "required": [
-                      "from_node_id"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "from"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "x1",
-                      "y1"
-                    ]
-                  }
-                ]
-              },
-              {
-                "if": {
-                  "anyOf": [
-                    {
-                      "required": [
-                        "x2"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "y2"
-                      ]
-                    }
-                  ]
-                },
-                "then": {
-                  "required": [
-                    "x2",
-                    "y2"
-                  ]
-                }
-              },
-              {
-                "oneOf": [
-                  {
-                    "required": [
-                      "to_node_id"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "to"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "x2",
-                      "y2"
-                    ]
-                  }
-                ]
-              },
-              {
-                "if": {
-                  "anyOf": [
-                    {
-                      "required": [
-                        "coord_space"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "screenshot_id"
-                      ]
-                    }
-                  ]
-                },
-                "then": {
-                  "anyOf": [
-                    {
-                      "required": [
-                        "x1"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "x2"
-                      ]
-                    }
-                  ]
-                }
-              }
-            ]
-          },
-          "type": "object"
-        },
-        "name": "phone_drag"
-      },
-      {
-        "description": "Two-finger pinch zoom (>1 zooms in, <1 zooms out; cannot be 1.0). Centers on node_id, center_x/center_y, or usable screen center.",
-        "inputSchema": {
-          "additionalProperties": false,
-          "if": {
-            "type": "object"
-          },
-          "properties": {
-            "center_x": {
-              "description": "Pixel inside the selected viewport.",
-              "maximum": 2147483647,
-              "minimum": 0,
-              "type": "integer"
-            },
-            "center_y": {
-              "description": "Pixel inside the selected viewport.",
-              "maximum": 2147483647,
-              "minimum": 0,
-              "type": "integer"
-            },
-            "coord_space": {
-              "description": "With coordinates only. Defaults to screen.",
-              "enum": [
-                "screen",
-                "screenshot"
-              ],
-              "type": "string"
-            },
-            "duration_ms": {
-              "default": 400,
-              "maximum": 2000,
-              "minimum": 100,
-              "type": "integer"
-            },
-            "node_id": {
-              "description": "ID from the current tree.",
-              "maximum": 2147483647,
-              "minimum": 1,
-              "type": "integer"
-            },
-            "return_screenshot": {
-              "default": false,
-              "description": "Attach full-screen JPEG after sent action (Android 11+). Never repeat action on screenshot_error.",
-              "type": "boolean"
-            },
-            "return_tree": {
-              "default": true,
-              "type": "boolean"
-            },
-            "scale": {
-              "description": ">1 zoom in, <1 zoom out (!= 1.0).",
-              "maximum": 10,
-              "minimum": 0.1,
-              "not": {
-                "const": 1
-              },
-              "type": "number"
-            },
-            "screenshot_id": {
-              "description": "JPEG id (requires coord_space:\"screenshot\").",
-              "minLength": 1,
-              "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-              "type": "string"
-            },
-            "settle": {
-              "description": "Default normal when returning a tree. Explicit settle also waits without a tree.",
-              "enum": [
-                "normal",
-                "fast",
-                "none"
-              ],
-              "type": "string"
-            }
-          },
-          "required": [
-            "scale"
-          ],
-          "then": {
-            "allOf": [
-              {
-                "if": {
-                  "required": [
-                    "screenshot_id"
-                  ]
-                },
-                "then": {
-                  "properties": {
-                    "coord_space": {
-                      "const": "screenshot"
-                    }
-                  },
-                  "required": [
-                    "coord_space"
-                  ]
-                }
-              },
-              {
-                "if": {
-                  "anyOf": [
-                    {
-                      "required": [
-                        "center_x"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "center_y"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "coord_space"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "screenshot_id"
-                      ]
-                    }
-                  ]
-                },
-                "then": {
-                  "required": [
-                    "center_x",
-                    "center_y"
-                  ]
-                }
-              },
-              {
-                "if": {
-                  "required": [
-                    "node_id"
-                  ]
-                },
-                "then": {
-                  "properties": {
-                    "center_x": false,
-                    "center_y": false
-                  }
-                }
-              }
-            ]
-          },
-          "type": "object"
-        },
-        "name": "phone_pinch"
-      },
-      {
-        "description": "Android 9–10 supports only backspace. Android 11–12 adds one enter if the field offers ACTION_IME_ENTER. Android 13+ supports all listed keys. Editor keys need an active non-password editor. dpad_* navigates editor or app focus. Guards apply. On Android 9–12, backspace reports deleted code points in sent_count (0 for no deletion). caret_restored:false means deletion succeeded but cursor restoration failed. Text without a usable cursor returns unknown_selection.",
-        "inputSchema": {
-          "additionalProperties": false,
-          "if": {
-            "type": "object"
-          },
-          "properties": {
-            "key": {
-              "enum": [
-                "enter",
-                "backspace",
-                "delete",
-                "tab",
-                "escape",
-                "move_home",
-                "move_end",
-                "page_up",
-                "page_down",
-                "select_all",
-                "dpad_up",
-                "dpad_down",
-                "dpad_left",
-                "dpad_right",
-                "dpad_center"
-              ],
-              "type": "string"
-            },
-            "repeat": {
-              "default": 1,
-              "description": "select_all cannot repeat.",
-              "maximum": 20,
-              "minimum": 1,
-              "type": "integer"
-            },
-            "return_tree": {
-              "default": true,
-              "type": "boolean"
-            },
-            "settle": {
-              "description": "Default normal when returning a tree. Explicit settle also waits without a tree.",
-              "enum": [
-                "normal",
-                "fast",
-                "none"
-              ],
-              "type": "string"
-            }
-          },
-          "required": [
-            "key"
-          ],
-          "then": {
-            "allOf": [
-              {
-                "if": {
-                  "properties": {
-                    "key": {
-                      "const": "select_all"
-                    }
-                  },
-                  "required": [
-                    "key"
-                  ]
-                },
-                "then": {
-                  "properties": {
-                    "repeat": {
-                      "const": 1
-                    }
-                  }
-                }
-              }
-            ]
-          },
-          "type": "object"
-        },
-        "name": "phone_key"
-      },
-      {
-        "description": "Wait up to timeout_ms until all conditions hold (text, text_gone, package, or selector keys). When editable is omitted, plain text ignores input fields unless hint/res_id/class is given; editable:true matches fields and editable:false excludes them. text_gone is always a separate whole-screen non-input check. Timeout returns matched:false.",
-        "inputSchema": {
-          "additionalProperties": false,
-          "if": {
-            "type": "object"
-          },
-          "properties": {
-            "class": {
-              "minLength": 1,
-              "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-              "type": "string"
-            },
-            "clickable": {
-              "description": "Node or clickable ancestor.",
-              "type": "boolean"
-            },
-            "desc": {
-              "minLength": 1,
-              "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-              "type": "string"
-            },
-            "editable": {
-              "description": "Editable state (omit keeps default rule).",
-              "type": "boolean"
-            },
-            "exact": {
-              "default": false,
-              "type": "boolean"
-            },
-            "hint": {
-              "minLength": 1,
-              "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-              "type": "string"
-            },
-            "package": {
-              "minLength": 1,
-              "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-              "type": "string"
-            },
-            "res_id": {
-              "description": "Resource id. One leading # is stripped.",
-              "minLength": 1,
-              "pattern": "[^#\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]|#[\\s\\S]*#",
-              "type": "string"
-            },
-            "return_tree": {
-              "default": true,
-              "type": "boolean"
-            },
-            "settle": {
-              "description": "Default normal when returning a tree. Explicit settle also waits without a tree.",
-              "enum": [
-                "normal",
-                "fast",
-                "none"
-              ],
-              "type": "string"
-            },
-            "text": {
-              "minLength": 1,
-              "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-              "type": "string"
-            },
-            "text_gone": {
-              "minLength": 1,
-              "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-              "type": "string"
-            },
-            "text_regex": {
-              "description": "Android regular expression, up to 500 UTF-16 units. Complexity limits apply.",
-              "maxLength": 500,
-              "minLength": 1,
-              "type": "string"
-            },
-            "timeout_ms": {
-              "default": 5000,
-              "description": "Zero checks once.",
-              "maximum": 10000,
-              "minimum": 0,
-              "type": "integer"
-            },
-            "within": {
-              "additionalProperties": false,
-              "anyOf": [
-                {
-                  "required": [
-                    "text"
-                  ]
-                },
-                {
-                  "required": [
-                    "desc"
-                  ]
-                },
-                {
-                  "required": [
-                    "hint"
-                  ]
-                },
-                {
-                  "required": [
-                    "text_regex"
-                  ]
-                },
-                {
-                  "required": [
-                    "res_id"
-                  ]
-                },
-                {
-                  "required": [
-                    "class"
-                  ]
-                },
-                {
-                  "required": [
-                    "editable"
-                  ]
-                },
-                {
-                  "required": [
-                    "clickable"
-                  ]
-                }
-              ],
-              "description": "Container text, #res_id or selector.",
-              "pattern": "[^#\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]|#[\\s\\S]*#",
-              "properties": {
-                "class": {
-                  "minLength": 1,
-                  "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-                  "type": "string"
-                },
-                "clickable": {
-                  "description": "Node or clickable ancestor.",
-                  "type": "boolean"
-                },
-                "desc": {
-                  "minLength": 1,
-                  "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-                  "type": "string"
-                },
-                "editable": {
-                  "description": "Editable state.",
-                  "type": "boolean"
-                },
-                "hint": {
-                  "minLength": 1,
-                  "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-                  "type": "string"
-                },
-                "res_id": {
-                  "description": "Resource id. One leading # is stripped.",
-                  "minLength": 1,
-                  "pattern": "[^#\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]|#[\\s\\S]*#",
-                  "type": "string"
-                },
-                "text": {
-                  "minLength": 1,
-                  "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-                  "type": "string"
-                },
-                "text_regex": {
-                  "description": "Android regular expression, up to 500 UTF-16 units. Complexity limits apply.",
-                  "maxLength": 500,
-                  "minLength": 1,
-                  "type": "string"
-                }
-              },
-              "type": [
-                "string",
-                "object"
-              ]
-            }
-          },
-          "then": {
-            "allOf": [
-              {
-                "if": {
-                  "required": [
-                    "within"
-                  ]
-                },
-                "then": {
-                  "anyOf": [
-                    {
-                      "required": [
-                        "text"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "desc"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "hint"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "text_regex"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "res_id"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "class"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "editable"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "clickable"
-                      ]
-                    }
-                  ]
-                }
-              },
-              {
-                "anyOf": [
-                  {
-                    "anyOf": [
-                      {
-                        "required": [
-                          "text"
-                        ]
-                      },
-                      {
-                        "required": [
-                          "desc"
-                        ]
-                      },
-                      {
-                        "required": [
-                          "hint"
-                        ]
-                      },
-                      {
-                        "required": [
-                          "text_regex"
-                        ]
-                      },
-                      {
-                        "required": [
-                          "res_id"
-                        ]
-                      },
-                      {
-                        "required": [
-                          "class"
-                        ]
-                      },
-                      {
-                        "required": [
-                          "editable"
-                        ]
-                      },
-                      {
-                        "required": [
-                          "clickable"
-                        ]
-                      }
-                    ]
-                  },
-                  {
-                    "anyOf": [
-                      {
-                        "required": [
-                          "text_gone"
-                        ]
-                      },
-                      {
-                        "required": [
-                          "package"
-                        ]
-                      }
-                    ]
-                  }
-                ]
-              }
-            ]
-          },
-          "type": "object"
-        },
-        "name": "phone_wait"
-      },
-      {
-        "description": "System action (back, home, recents, notifications, quick_settings, dismiss_notifications, wake, lock). wake also opens a lock screen that needs no PIN; if credential_required, the user must unlock. lock turns the screen off and locks, and you may be unable to undo it: only when the user asks.",
-        "inputSchema": {
-          "additionalProperties": false,
-          "properties": {
-            "action": {
-              "enum": [
-                "back",
-                "home",
-                "recents",
-                "notifications",
-                "quick_settings",
-                "dismiss_notifications",
-                "wake",
-                "lock"
-              ],
-              "type": "string"
-            },
-            "return_tree": {
-              "default": true,
-              "type": "boolean"
-            },
-            "settle": {
-              "description": "Default normal when returning a tree. Explicit settle also waits without a tree.",
-              "enum": [
-                "normal",
-                "fast",
-                "none"
-              ],
-              "type": "string"
-            }
-          },
-          "required": [
-            "action"
-          ],
-          "type": "object"
-        },
-        "name": "phone_global_action"
-      },
-      {
-        "description": "List launchable apps (name, package), optionally filtered by query.",
-        "inputSchema": {
-          "additionalProperties": false,
-          "properties": {
-            "query": {
-              "type": "string"
-            }
-          },
-          "type": "object"
-        },
-        "name": "phone_list_apps"
-      },
-      {
-        "description": "Launch by package or display name. With Accessibility, launched reports whether the app reached the foreground before settling. Check the returned tree for the final screen. Refuses device_locked, ambiguous_app, blocked_app.",
-        "inputSchema": {
-          "additionalProperties": false,
-          "properties": {
-            "app": {
-              "minLength": 1,
-              "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-              "type": "string"
-            },
-            "return_tree": {
-              "default": true,
-              "type": "boolean"
-            },
-            "settle": {
-              "description": "Default normal when returning a tree. Explicit settle also waits without a tree.",
-              "enum": [
-                "normal",
-                "fast",
-                "none"
-              ],
-              "type": "string"
-            },
-            "timeout_ms": {
-              "default": 8000,
-              "description": "Foreground wait in ms. Zero checks immediately.",
-              "maximum": 10000,
-              "minimum": 0,
-              "type": "integer"
-            }
-          },
-          "required": [
-            "app"
-          ],
-          "type": "object"
-        },
-        "name": "phone_open_app"
-      },
-      {
-        "description": "Open an HTTP(S) URL. For redirects, pass the final app as wait_package. With Accessibility, this adds launched, checked after any settling. Without wait_package, launched is omitted and the returned tree may show the browser. App schemes need allow_deep_link:true; intent:/file:/content: and DroidPod's own host are refused.",
-        "inputSchema": {
-          "additionalProperties": false,
-          "if": {
-            "type": "object"
-          },
-          "properties": {
-            "allow_deep_link": {
-              "default": false,
-              "type": "boolean"
-            },
-            "return_tree": {
-              "default": true,
-              "type": "boolean"
-            },
-            "settle": {
-              "description": "Default normal when returning a tree. Explicit settle also waits without a tree.",
-              "enum": [
-                "normal",
-                "fast",
-                "none"
-              ],
-              "type": "string"
-            },
-            "timeout_ms": {
-              "description": "Requires wait_package. Defaults to 8000 ms. Zero checks immediately.",
-              "maximum": 10000,
-              "minimum": 0,
-              "type": "integer"
-            },
-            "url": {
-              "minLength": 1,
-              "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-              "type": "string"
-            },
-            "wait_package": {
-              "description": "Package of the app the link should end in.",
-              "minLength": 1,
-              "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-              "type": "string"
-            }
-          },
-          "required": [
-            "url"
-          ],
-          "then": {
-            "allOf": [
-              {
-                "if": {
-                  "required": [
-                    "timeout_ms"
-                  ]
-                },
-                "then": {
-                  "required": [
-                    "wait_package"
-                  ]
-                }
-              }
-            ]
-          },
-          "type": "object"
-        },
-        "name": "phone_open_url"
-      },
-      {
-        "description": "Give up the phone screen when the task is done, so another connected client can use it at once instead of after 30 s without a call. Not needed between steps.",
+        "description": "Start a signed update between tasks. Expect restart and about a minute offline. Check status after reconnecting.",
         "inputSchema": {
           "additionalProperties": false,
           "properties": {},
           "type": "object"
         },
-        "name": "phone_release"
-      },
-      {
-        "description": "Recent notifications (works screen-off; omits Sensitive App Guard apps). Replyable items carry reply_key. Active items can offer actions[] with title, index and a single-use action_key for phone_notification_action.",
-        "inputSchema": {
-          "additionalProperties": false,
-          "properties": {
-            "limit": {
-              "default": 30,
-              "maximum": 100,
-              "minimum": 1,
-              "type": "integer"
-            },
-            "only_replyable": {
-              "default": false,
-              "type": "boolean"
-            },
-            "package_filter": {
-              "type": "string"
-            }
-          },
-          "type": "object"
-        },
-        "name": "phone_notifications"
-      },
-      {
-        "description": "Send one authorized notification button without opening the shade. May open an app. Requires phone:control, the screen lease, accessibility and an unlocked, lit screen. sent means dispatched, not app success. On stale keys re-read and verify. On unknown check last_actions and app state before any new action.",
-        "inputSchema": {
-          "additionalProperties": false,
-          "properties": {
-            "action_key": {
-              "description": "Copy the chosen button's single-use action_key from this client's phone_notifications. Repeat the same key only to check an earlier attempt.",
-              "minLength": 1,
-              "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-              "type": "string"
-            }
-          },
-          "required": [
-            "action_key"
-          ],
-          "type": "object"
-        },
-        "name": "phone_notification_action"
-      },
-      {
-        "description": "Inline reply via reply_key without opening the app. Pass a unique operation_id for idempotent retries (reusing for another message -> operation_id_conflict). Refuses notification_changed, notification_gone, duplicate_suspected.",
-        "inputSchema": {
-          "additionalProperties": false,
-          "properties": {
-            "allow_duplicate": {
-              "default": false,
-              "type": "boolean"
-            },
-            "message": {
-              "minLength": 1,
-              "type": "string"
-            },
-            "operation_id": {
-              "description": "Idempotency key.",
-              "minLength": 1,
-              "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-              "type": "string"
-            },
-            "reply_key": {
-              "minLength": 1,
-              "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-              "type": "string"
-            }
-          },
-          "required": [
-            "reply_key",
-            "message"
-          ],
-          "type": "object"
-        },
-        "name": "phone_reply_notification"
-      },
-      {
-        "description": "Scroll and merge a list in one call -> items[], count, scrolls, reached_end, stopped_by, truncated. Stops on app_changed, guards, limits, or stop conditions.",
-        "inputSchema": {
-          "additionalProperties": false,
-          "if": {
-            "type": "object"
-          },
-          "properties": {
-            "direction": {
-              "default": "down",
-              "enum": [
-                "down",
-                "up"
-              ],
-              "type": "string"
-            },
-            "exact": {
-              "description": "Requires stop_on_text. Defaults to false.",
-              "type": "boolean"
-            },
-            "group_selector": {
-              "additionalProperties": false,
-              "anyOf": [
-                {
-                  "required": [
-                    "text"
-                  ]
-                },
-                {
-                  "required": [
-                    "desc"
-                  ]
-                },
-                {
-                  "required": [
-                    "hint"
-                  ]
-                },
-                {
-                  "required": [
-                    "text_regex"
-                  ]
-                },
-                {
-                  "required": [
-                    "res_id"
-                  ]
-                },
-                {
-                  "required": [
-                    "class"
-                  ]
-                },
-                {
-                  "required": [
-                    "editable"
-                  ]
-                },
-                {
-                  "required": [
-                    "clickable"
-                  ]
-                }
-              ],
-              "description": "Section header text, #res_id or selector.",
-              "pattern": "[^#\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]|#[\\s\\S]*#",
-              "properties": {
-                "class": {
-                  "minLength": 1,
-                  "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-                  "type": "string"
-                },
-                "clickable": {
-                  "description": "Node or clickable ancestor.",
-                  "type": "boolean"
-                },
-                "desc": {
-                  "minLength": 1,
-                  "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-                  "type": "string"
-                },
-                "editable": {
-                  "description": "Editable state.",
-                  "type": "boolean"
-                },
-                "hint": {
-                  "minLength": 1,
-                  "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-                  "type": "string"
-                },
-                "res_id": {
-                  "description": "Resource id. One leading # is stripped.",
-                  "minLength": 1,
-                  "pattern": "[^#\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]|#[\\s\\S]*#",
-                  "type": "string"
-                },
-                "text": {
-                  "minLength": 1,
-                  "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-                  "type": "string"
-                },
-                "text_regex": {
-                  "description": "Android regular expression, up to 500 UTF-16 units. Complexity limits apply.",
-                  "maxLength": 500,
-                  "minLength": 1,
-                  "type": "string"
-                }
-              },
-              "type": [
-                "string",
-                "object"
-              ]
-            },
-            "item_res_id": {
-              "description": "Resource id. One leading # is stripped.",
-              "minLength": 1,
-              "pattern": "[^#\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]|#[\\s\\S]*#",
-              "type": "string"
-            },
-            "max_items": {
-              "default": 100,
-              "maximum": 500,
-              "minimum": 1,
-              "type": "integer"
-            },
-            "max_scrolls": {
-              "default": 10,
-              "description": "Zero reads the visible page.",
-              "maximum": 30,
-              "minimum": 0,
-              "type": "integer"
-            },
-            "return_tree": {
-              "default": false,
-              "type": "boolean"
-            },
-            "settle": {
-              "description": "Default normal when returning a tree. Explicit settle also waits without a tree.",
-              "enum": [
-                "normal",
-                "fast",
-                "none"
-              ],
-              "type": "string"
-            },
-            "stop_on_text": {
-              "minLength": 1,
-              "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-              "type": "string"
-            },
-            "stop_regex": {
-              "description": "Android regular expression, up to 500 UTF-16 units. Complexity limits apply.",
-              "maxLength": 500,
-              "minLength": 1,
-              "type": "string"
-            },
-            "within": {
-              "additionalProperties": false,
-              "anyOf": [
-                {
-                  "required": [
-                    "text"
-                  ]
-                },
-                {
-                  "required": [
-                    "desc"
-                  ]
-                },
-                {
-                  "required": [
-                    "hint"
-                  ]
-                },
-                {
-                  "required": [
-                    "text_regex"
-                  ]
-                },
-                {
-                  "required": [
-                    "res_id"
-                  ]
-                },
-                {
-                  "required": [
-                    "class"
-                  ]
-                },
-                {
-                  "required": [
-                    "editable"
-                  ]
-                },
-                {
-                  "required": [
-                    "clickable"
-                  ]
-                }
-              ],
-              "description": "Container text, #res_id or selector.",
-              "pattern": "[^#\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]|#[\\s\\S]*#",
-              "properties": {
-                "class": {
-                  "minLength": 1,
-                  "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-                  "type": "string"
-                },
-                "clickable": {
-                  "description": "Node or clickable ancestor.",
-                  "type": "boolean"
-                },
-                "desc": {
-                  "minLength": 1,
-                  "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-                  "type": "string"
-                },
-                "editable": {
-                  "description": "Editable state.",
-                  "type": "boolean"
-                },
-                "hint": {
-                  "minLength": 1,
-                  "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-                  "type": "string"
-                },
-                "res_id": {
-                  "description": "Resource id. One leading # is stripped.",
-                  "minLength": 1,
-                  "pattern": "[^#\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]|#[\\s\\S]*#",
-                  "type": "string"
-                },
-                "text": {
-                  "minLength": 1,
-                  "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-                  "type": "string"
-                },
-                "text_regex": {
-                  "description": "Android regular expression, up to 500 UTF-16 units. Complexity limits apply.",
-                  "maxLength": 500,
-                  "minLength": 1,
-                  "type": "string"
-                }
-              },
-              "type": [
-                "string",
-                "object"
-              ]
-            }
-          },
-          "then": {
-            "allOf": [
-              {
-                "if": {
-                  "required": [
-                    "exact"
-                  ]
-                },
-                "then": {
-                  "required": [
-                    "stop_on_text"
-                  ]
-                }
-              }
-            ]
-          },
-          "type": "object"
-        },
-        "name": "phone_read_list"
-      },
-      {
-        "description": "Update DroidPod to its latest official release between tasks only. Returns sent with from/to when the download starts, or up_to_date. Android asks on the phone if state is waiting_for_confirmation. Expect about a minute offline during restart. Retry phone_status to check update.current or update.error_code. If reconnection keeps failing, ask the user to open Settings → Network → Connection diagnostics in DroidPod before restarting. Suggest “Check Public Funnel” if available. They can review the report, tap “Copy diagnostics” and paste what they choose.",
-        "inputSchema": {
-          "additionalProperties": false,
-          "properties": {},
-          "type": "object"
-        },
-        "name": "phone_update"
-      },
-      {
-        "description": "Run sync JS (ES5.1+, no async) in one call; `return` sets result. Globals: status, read (unwrapped JSON nodes[].node_id), find, readField, click, type (selector in target), scroll, drag, pinch, key, wait (return_tree:false; throws wait_timeout), globalAction, openApp, openUrl, apps, notifications, notificationAction, replyNotification, readList, sleep, log/console.log, output, args. Pass settle:\"fast\"|\"none\" for faster steps. Non-fatal errors throw catchable Error; timeout, pause, unknown outcome, owner stop, and guards abort immediately. `outcome` tracks inputs only (not_sent on read-only success). On approval_url, share link and retry with approval_id. Use plain JS options. Stop if a target value is undefined.",
-        "inputSchema": {
-          "additionalProperties": false,
-          "properties": {
-            "approval_id": {
-              "minLength": 1,
-              "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-              "type": "string"
-            },
-            "args": {
-              "additionalProperties": true,
-              "default": {},
-              "description": "Frozen global `args`. Arbitrary JSON values, including null.",
-              "type": "object"
-            },
-            "code": {
-              "description": "Non-blank JS body (<= 32 KiB UTF-8).",
-              "maxLength": 32768,
-              "minLength": 1,
-              "pattern": "[^\\u0009-\\u000d\\u0020\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]",
-              "type": "string"
-            },
-            "timeout_ms": {
-              "description": "Positive milliseconds for the whole run. Omit timeout_ms for no deadline.",
-              "maximum": 9223372036854,
-              "minimum": 1,
-              "type": "integer"
-            }
-          },
-          "required": [
-            "code"
-          ],
-          "type": "object"
-        },
-        "name": "phone_script"
-      },
-      {
-        "description": "Run saved script by name (same API/result as phone_script). On invalid_args, check earlier steps before retrying. Unapproved/disabled scripts return approval_url; retry with approval_id.",
-        "inputSchema": {
-          "additionalProperties": false,
-          "properties": {
-            "approval_id": {
-              "minLength": 1,
-              "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-              "type": "string"
-            },
-            "args": {
-              "additionalProperties": true,
-              "default": {},
-              "description": "Frozen global `args`. Arbitrary JSON values, including null.",
-              "type": "object"
-            },
-            "name": {
-              "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
-              "type": "string"
-            },
-            "timeout_ms": {
-              "description": "Positive milliseconds for the whole run. Omit timeout_ms for no deadline.",
-              "maximum": 9223372036854,
-              "minimum": 1,
-              "type": "integer"
-            }
-          },
-          "required": [
-            "name"
-          ],
-          "type": "object"
-        },
-        "name": "phone_run_script"
-      },
-      {
-        "description": "Manage saved scripts (list, get, save, delete). save/delete need phone:control and owner approval unless policy is full. Name: ^[a-z0-9][a-z0-9_-]{0,63}$.",
-        "inputSchema": {
-          "additionalProperties": false,
-          "if": {
-            "type": "object"
-          },
-          "properties": {
-            "action": {
-              "enum": [
-                "list",
-                "get",
-                "save",
-                "delete"
-              ],
-              "type": "string"
-            },
-            "approval_id": {
-              "minLength": 1,
-              "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
-              "type": "string"
-            },
-            "code": {
-              "description": "Non-blank JS body (<= 32 KiB UTF-8).",
-              "maxLength": 32768,
-              "minLength": 1,
-              "pattern": "[^\\u0009-\\u000d\\u0020\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]",
-              "type": "string"
-            },
-            "description": {
-              "description": "Omitted or blank uses the leading // comment.",
-              "maxLength": 500,
-              "type": "string"
-            },
-            "name": {
-              "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
-              "type": "string"
-            }
-          },
-          "required": [
-            "action"
-          ],
-          "then": {
-            "allOf": [
-              {
-                "if": {
-                  "properties": {
-                    "action": {
-                      "const": "list"
-                    }
-                  },
-                  "required": [
-                    "action"
-                  ]
-                },
-                "then": {
-                  "properties": {
-                    "approval_id": false,
-                    "code": false,
-                    "description": false,
-                    "name": false
-                  }
-                }
-              },
-              {
-                "if": {
-                  "properties": {
-                    "action": {
-                      "const": "get"
-                    }
-                  },
-                  "required": [
-                    "action"
-                  ]
-                },
-                "then": {
-                  "required": [
-                    "name"
-                  ]
-                }
-              },
-              {
-                "if": {
-                  "properties": {
-                    "action": {
-                      "const": "get"
-                    }
-                  },
-                  "required": [
-                    "action"
-                  ]
-                },
-                "then": {
-                  "properties": {
-                    "approval_id": false,
-                    "code": false,
-                    "description": false
-                  }
-                }
-              },
-              {
-                "if": {
-                  "properties": {
-                    "action": {
-                      "const": "save"
-                    }
-                  },
-                  "required": [
-                    "action"
-                  ]
-                },
-                "then": {
-                  "required": [
-                    "name",
-                    "code"
-                  ]
-                }
-              },
-              {
-                "if": {
-                  "properties": {
-                    "action": {
-                      "const": "delete"
-                    }
-                  },
-                  "required": [
-                    "action"
-                  ]
-                },
-                "then": {
-                  "required": [
-                    "name"
-                  ]
-                }
-              },
-              {
-                "if": {
-                  "properties": {
-                    "action": {
-                      "const": "delete"
-                    }
-                  },
-                  "required": [
-                    "action"
-                  ]
-                },
-                "then": {
-                  "properties": {
-                    "code": false,
-                    "description": false
-                  }
-                }
-              }
-            ]
-          },
-          "type": "object"
-        },
-        "name": "phone_scripts"
+        "name": "update"
       }
     ]
   }

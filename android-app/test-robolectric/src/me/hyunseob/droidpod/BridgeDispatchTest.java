@@ -135,6 +135,21 @@ public class BridgeDispatchTest {
     }
 
     @Test
+    public void phoneAppLaunchCannotStartAPrivateBrowserTurn() throws Exception {
+        Bridge bridge = new Bridge(new Transcript());
+        String shortcut = TestApp.app().getString(R.string.browser_app_name);
+        assertEquals(0, bridge.dispatch("list_apps", new JSONObject().put("query", shortcut).toString()).getInt("count"));
+        assertEquals("app_not_found", bridge.dispatch("open_app",
+                new JSONObject().put("app", shortcut).toString()).getString("error_code"));
+        for (String app : new String[]{"DroidPod", TestApp.app().getPackageName()}) {
+            JSONObject reply = bridge.dispatch("open_app", new JSONObject().put("app", app).toString());
+            assertEquals(reply.toString(), "sent", reply.getString("outcome"));
+            Intent launch = shadowOf(TestApp.app()).getNextStartedActivity();
+            assertEquals(MainActivity.class.getName(), launch.getComponent().getClassName());
+        }
+    }
+
+    @Test
     public void installedApps() throws Exception {
         launcher("com.google.android.apps.maps", "MapsActivity");
         launcher("com.example.maps.offline", "Main");
@@ -204,7 +219,12 @@ public class BridgeDispatchTest {
 
         log.title("the journal keeps the last five inputs");
         for (int i = 1; i <= 6; i++) b.call("click", "{\"node_id\":" + i + "}");
-        JSONArray journal = ReflectionHelpers.callStaticMethod(RpcDispatcher.class, "journalJson");
+        JSONArray journal = ReflectionHelpers.callStaticMethod(RpcDispatcher.class, "journalJson",
+                ReflectionHelpers.ClassParameter.from(String.class, "client"));
+        JSONArray others = ReflectionHelpers.callStaticMethod(RpcDispatcher.class, "journalJson",
+                ReflectionHelpers.ClassParameter.from(String.class, "other"));
+        org.junit.Assert.assertEquals(0, others.length());
+        org.junit.Assert.assertEquals("run", journal.getJSONObject(0).getString("tool"));
         for (String line : Bridge.stable(journal.toString(2)).split("\n")) log.text("  " + line);
 
         log.title("status issues, every service enabled and every permission granted");

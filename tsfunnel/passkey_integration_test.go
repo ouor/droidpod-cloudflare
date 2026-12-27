@@ -25,7 +25,7 @@ func TestPasskeyTakeControlHTTPS(t *testing.T) {
 		switch req.Action {
 		case "pairing_code":
 			return map[string]string{"code": testCode}
-		case "take_begin", "take_end":
+		case "take_begin", "take_end", "browser_status", "browser_revoke":
 			return map[string]bool{"ok": true}
 		case "take_frame":
 			return map[string]any{"screenshot_id": "frame", "image_width": 300, "image_height": 600, "base64": "YWJj"}
@@ -42,7 +42,7 @@ func TestPasskeyTakeControlHTTPS(t *testing.T) {
 	})
 	app.publicBase = passkeyOrigin
 	app.state.Clients["client_dev"] = OAuthClient{ClientID: "client_dev", ClientName: "Pickle", GrantTypes: []string{deviceGrantType}}
-	app.devices["k"] = &deviceGrant{clientID: "client_dev", scope: scopeFull, userCode: "ABCD-EFGH-IJKL", expires: app.now().Add(deviceTTL)}
+	app.devices["k"] = &deviceGrant{clientID: "client_dev", userCode: "ABCD-EFGH-IJKL", expires: app.now().Add(deviceTTL)}
 
 	srv := httptest.NewTLSServer(app)
 	defer srv.Close()

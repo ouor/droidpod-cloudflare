@@ -28,8 +28,6 @@ public class UpdateScreenTest {
             e.mcpUrl = "https://droidpod.tail1234.ts.net/mcp";
             e.clientCount = 0;
             // Another test's scripts and activity do not belong on this screen.
-            e.scriptPolicy = "";
-            e.effectiveScriptPolicy = "";
             e.savedScripts = null;
             e.activityLastAt = 0L;
         });

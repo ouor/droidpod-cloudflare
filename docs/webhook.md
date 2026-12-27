@@ -3,7 +3,7 @@
 # Notification webhook
 
 DroidPod can push each new notification to an HTTP endpoint of yours the moment it arrives, so an agent or
-automation does not have to poll `phone_notifications`. Set it up under **Settings → Notification webhook**:
+automation does not have to poll `phone.notifications`. Set it up under **Settings → Notification webhook**:
 
 - **Webhook URL.** `https://…` or `http://…`. Leave it empty to turn the webhook off.
 - **Signing secret** (optional). When set, every delivery is signed with it.
@@ -41,7 +41,7 @@ X-DroidPod-Signature: sha256=3f6c…  (only when a signing secret is set)
 | `room` | Conversation or group title. Present only when the notification has one |
 | `timestamp` | When it was posted, in Unix seconds |
 | `replyable` | Whether it offers an inline reply |
-| `reply_key` | Present when `replyable`. Pass it to `phone_reply_notification` to answer through MCP |
+| `reply_key` | Present when `replyable`. Pass it to `phone.replyNotification` to answer through MCP |
 
 A test event is `{"event":"test","service":"droidpod","timestamp":1800000000}`.
 
@@ -66,9 +66,10 @@ outside your tailnet: the body is the content of your notifications.
 - **Nothing while paused.** The **Pause** switch stops notification webhooks along with everything else.
   Notifications that arrive during a pause are not sent later. (**Send Test** still works: it carries no
   phone content and only you can press it.)
-- **Nothing from protected apps.** With Sensitive App Guard on, notifications from the guarded banking,
-  wallet, 2FA and password-manager apps, and from the apps you added to **Protected apps**, never leave
-  the phone.
+- **Nothing during Take Control.** Notifications posted during a handoff stay private.
+  A webhook never carries a notification button’s `action_key`.
+- **Nothing from protected apps.** With Sensitive App Guard on, alerts from apps
+  covered by your [protection rules](security.md#sensitive-app-guard) stay on the phone.
 - **Nothing from DroidPod itself**, and nothing outside the **Apps** list when one is set.
 - **No repeats.** A notification that is re-posted with the same content is sent once, and progress
   notifications (downloads, uploads) are skipped.

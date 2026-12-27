@@ -12,6 +12,6 @@ rm -rf "$OUT"
 mkdir -p "$OUT"
 javac -encoding UTF-8 -Xlint:-options -d "$OUT" \
   "$PKG/BridgeState.java" "$PKG/CloudflareRules.java" "$PKG/SafeUrls.java" \
-  "$PKG/TsEvents.java" "$PKG/UiStrings.java" "$PKG/UpdateRules.java" \
+  "$PKG/TsEvents.java" "$PKG/UiStrings.java" "$PKG/UpdateRules.java" "$PKG/browser/HostNames.java" \
   "$DIR/test/CloudflareRulesTest.java"
 java -ea -Ddroidpod.res.dir="$DIR/../res" -cp "$OUT" me.hyunseob.droidpod.CloudflareRulesTest

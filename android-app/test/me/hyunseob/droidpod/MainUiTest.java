@@ -1,5 +1,7 @@
 package me.hyunseob.droidpod;
 
+import me.hyunseob.droidpod.browser.BrowserSessionManager;
+
 /** What the main screen shows for a given state, worked out without a view. */
 final class MainUiTest {
     private static final long NOW = 1_765_500_000L;
@@ -10,6 +12,7 @@ final class MainUiTest {
         setup();
         cards();
         updates();
+        browser();
         connectionNames();
         localized();
         BridgeState.update(bs -> reset(bs));
@@ -85,6 +88,46 @@ final class MainUiTest {
             Check.eq(null, ui.connectionNames, "do not shorten unsupported addresses");
             if (!url.isEmpty()) Check.eq(url, ui.urlText, "keep the full address");
         }
+    }
+
+    private static void browser() {
+        MainUi.Inputs in = inputs(bs -> { });
+        MainUi ui = MainUi.of(in);
+        Check.eq("Not in use", ui.browserStatus, "a browser that was never used");
+        Check.that(ui.browserSupported && ui.browserOn && !ui.browserCanStop && !ui.browserCanClear,
+                "has nothing to stop or to clear");
+        in.browserUsed = true;
+        ui = MainUi.of(in);
+        Check.that(ui.browserStatus.contains("sign-ins") && ui.browserCanClear && !ui.browserCanStop,
+                "what an agent left can be cleared");
+        in.browserLocked = true;
+        ui = MainUi.of(in);
+        Check.that(ui.browserStatus.contains("owner session") && ui.browserCanStop && ui.browserStatusTone == MainUi.Tone.AMBER, "a locked one says so");
+
+        for (BrowserSessionManager.State state : BrowserSessionManager.State.values()) {
+            if (state == BrowserSessionManager.State.IDLE) continue;
+            in.browserState = state;
+            ui = MainUi.of(in);
+            Check.that(ui.browserCanStop && ui.browserCanClear, state + " can be stopped and cleared");
+        }
+        in.browserState = BrowserSessionManager.State.READY;
+        Check.eq("An agent is using it", MainUi.of(in).browserStatus, "an agent at work");
+        in.browserState = BrowserSessionManager.State.OWNER;
+        Check.that(MainUi.of(in).browserStatus.startsWith("You have control"), "the owner's turn");
+
+        in.browserState = BrowserSessionManager.State.IDLE;
+        in.browserOn = false;
+        in.browserReason = "disabled_by_owner";
+        ui = MainUi.of(in);
+        Check.that(!ui.browserOn && ui.browserStatus.startsWith("Off") && ui.browserCanClear, "off, and still to be cleared");
+        in.browserOn = true;
+        in.browserReason = "engine_failed";
+        Check.that(MainUi.of(in).browserStatus.contains("Restart"), "an engine that does not start");
+        in.sdk = 28;
+        in.browserReason = "android_version";
+        ui = MainUi.of(in);
+        Check.that(!ui.browserSupported && !ui.browserOn && !ui.browserCanStop && !ui.browserCanClear,
+                "Android 9 has none, whatever the switch was");
     }
 
     private static void banner() {
@@ -307,7 +350,7 @@ final class MainUiTest {
         });
         ui = MainUi.of(in);
         Check.that(ui.canRevoke, "an owner browser alone still offers Revoke All");
-        Check.eq("None paired yet\nBrowsers signed in to script approvals: 1", ui.clientsText,
+        Check.eq("None paired yet\nBrowsers signed in to Take Control: 1", ui.clientsText,
                 "and the owner browsers are counted");
         Check.that(ui.st == in.st, "the pass keeps the one state it was computed from");
         in = inputs(bs -> {

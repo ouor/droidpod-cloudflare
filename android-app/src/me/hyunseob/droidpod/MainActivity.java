@@ -41,6 +41,7 @@ import android.text.Editable;
 import android.text.InputType;
 import android.text.TextUtils;
 import android.text.TextWatcher;
+import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -62,6 +63,10 @@ import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
@@ -76,8 +81,10 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import me.hyunseob.droidpod.browser.ManagedBrowserEngine;
 
 public class MainActivity extends Activity {
+    private static final String TAG = "DroidPod";
     // Palette tokens shared with tsfunnel/authorize.go (Canon utility standard).
     private static final int BG = 0xFF141619;
     private static final int SURFACE = 0xFF1C2026;
@@ -215,16 +222,17 @@ public class MainActivity extends Activity {
     private LinearLayout checksListBox;
     private View settingsRestrictedBox;
     private SetupStep[] settingsSteps;
-    private TextView scriptsBadge;
-    private TextView scriptPolicyDetail;
-    private TextView scriptPolicyHint;
-    private TextView scriptPolicyChange;
     private TextView stopScripts;
-    private LinearLayout scriptTempBox;
-    private TextView scriptTempText;
     private LinearLayout scriptsListBox;
     private TextView scriptsEmpty;
     private String lastScriptsSignature = "";
+    private View browserStatusRow;
+    private TextView browserStatus;
+    private Button browserStop;
+    private Button browserOpen, homeBrowserOpen;
+    private Switch browserShow;
+    private View browserDataRow;
+    private Button browserClear;
     private TextView updateStatus;
     private Button updateStatusButton;
     private View updatePermissionRow;
@@ -537,6 +545,8 @@ public class MainActivity extends Activity {
 
         statusBanner.addView(statusCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         container.addView(statusBanner);
+        homeBrowserOpen = browserButton(true);
+        container.addView(homeBrowserOpen, topMargin(12));
 
         // 2) Inline Warning / Persistent Setup Checklist Banner (shown when permissions drop, key nears expiry, or OS killed app)
         warningBanner = new LinearLayout(this);
@@ -911,6 +921,7 @@ public class MainActivity extends Activity {
         hookCard.addView(webhookStatus, topMargin(10));
         container.addView(hookCard, topMargin(14));
 
+        container.addView(buildBrowserCard(), topMargin(14));
         container.addView(buildScriptsCard(), topMargin(14));
         container.addView(buildUpdatesCard(), topMargin(14));
 
@@ -1067,6 +1078,13 @@ public class MainActivity extends Activity {
         in.appVersion = Updater.currentVersion(this);
         in.updateBlocker = Updater.blocker(this, false);
         in.updateCheckedTime = in.st.updateCheckedAt > 0L ? formatDateTime(in.st.updateCheckedAt) : "";
+        BrowserRpc.Glance browser = BrowserRpc.glance(this);
+        in.browserOn = Prefs.browserEnabled(this);
+        in.browserShowOnPhone = Prefs.browserShowOnPhone(this);
+        in.browserReason = browser.reason();
+        in.browserState = browser.state();
+        in.browserLocked = browser.locked();
+        in.browserUsed = browser.used();
         in.strings = AndroidStrings.of(this);
         return in;
     }
@@ -1200,6 +1218,17 @@ public class MainActivity extends Activity {
         setText(webhookStatus, ui.webhookLine);
         webhookStatus.setTextColor(textOf(ui.webhookLineTone));
         setEnabled(webhookTestButton, ui.webhookTestEnabled);
+
+        setEnabled(browserShow, ui.browserOn);
+        browserShow.setChecked(ui.browserShowOnPhone);
+        setEnabled(browserOpen, ui.browserCanOpen);
+        setEnabled(homeBrowserOpen, ui.browserCanOpen);
+        browserStatusRow.setVisibility(ui.browserSupported ? View.VISIBLE : View.GONE);
+        setText(browserStatus, BrowserRpc.get(this).localOwner()
+                ? getString(R.string.browser_resume) : ui.browserStatus);
+        browserStatus.setTextColor(textOf(ui.browserStatusTone));
+        browserStop.setVisibility(ui.browserCanStop ? View.VISIBLE : View.GONE);
+        browserDataRow.setVisibility(ui.browserCanClear ? View.VISIBLE : View.GONE);
 
         setText(updateStatus, ui.updateStatus);
         updateStatus.setTextColor(textOf(ui.updateStatusTone));
@@ -1379,7 +1408,7 @@ public class MainActivity extends Activity {
 
     private String appVersionName() {
         String v = Updater.currentVersion(this);
-        return v.isEmpty() ? "0.14.0" : v;
+        return v.isEmpty() ? "1.1.0" : v;
     }
 
     // ---- Actions ----------------------------------------------------------
@@ -2066,48 +2095,180 @@ public class MainActivity extends Activity {
         }, "droidpod-activity-clear").start();
     }
 
+    // ---- The managed browser --------------------------------------------------
+
+    private Button browserButton(boolean primary) {
+        Button open = button(getString(R.string.browser_open), primary);
+        open.setOnClickListener(v -> BrowserActivity.open(this));
+        return open;
+    }
+
+    private LinearLayout buildBrowserCard() {
+        LinearLayout card = card();
+        card.addView(text(getString(R.string.settings_browser_title), 16, TEXT, true));
+        TextView desc = text(getString(R.string.settings_browser_desc), 12, TEXT_DIM, false);
+        desc.setLineSpacing(dp(2), 1f);
+        card.addView(desc, topMargin(4));
+
+        boolean supported = Build.VERSION.SDK_INT >= ManagedBrowserEngine.MIN_ANDROID_API;
+        LinearLayout enabled = (LinearLayout) switchRow(R.string.browser_enabled_title,
+                supported ? R.string.browser_enabled_desc : R.string.browser_requires_android_10,
+                supported && Prefs.browserEnabled(this), this::setBrowserEnabled);
+        if (!supported) setEnabled(enabled.getChildAt(enabled.getChildCount() - 1), false);
+        card.addView(enabled, topMargin(14));
+
+        LinearLayout show = (LinearLayout) switchRow(R.string.browser_show, R.string.browser_show_desc,
+                Prefs.browserShowOnPhone(this), on -> Prefs.setBrowserShowOnPhone(this, on));
+        browserShow = (Switch) show.getChildAt(show.getChildCount() - 1);
+        card.addView(show, topMargin(10));
+        browserOpen = browserButton(false);
+        card.addView(browserOpen, topMargin(10));
+
+        browserStatus = text("", 12, TEXT_DIM, false);
+        browserStatus.setLineSpacing(dp(2), 1f);
+        browserStop = dangerButton(getString(R.string.action_stop_browser));
+        browserStop.setOnClickListener(v -> askDanger(new AlertDialog.Builder(this)
+                .setTitle(R.string.dialog_browser_stop_title)
+                .setMessage(R.string.dialog_browser_stop_message)
+                .setNegativeButton(R.string.action_cancel, null)
+                .setPositiveButton(R.string.action_stop_browser, (dialog, which) ->
+                        changeBrowser(until -> BrowserRpc.endAll(this, until), R.string.toast_browser_stopped, true))));
+        browserStatusRow = settingRow(getString(R.string.browser_status_label), browserStatus, browserStop);
+        card.addView(browserStatusRow, topMargin(14));
+
+        TextView dataDesc = text(getString(R.string.browser_data_desc), 12, TEXT_DIM, false);
+        dataDesc.setLineSpacing(dp(2), 1f);
+        browserClear = dangerButton(getString(R.string.action_clear));
+        browserClear.setOnClickListener(v -> askDanger(new AlertDialog.Builder(this)
+                .setTitle(R.string.dialog_browser_clear_title)
+                .setMessage(R.string.dialog_browser_clear_message)
+                .setNegativeButton(R.string.action_cancel, null)
+                .setPositiveButton(R.string.action_clear, (dialog, which) ->
+                        changeBrowser(until -> BrowserRpc.clearProfile(this, until), R.string.toast_browser_cleared, true))));
+        browserDataRow = settingRow(getString(R.string.browser_data_title), dataDesc, browserClear);
+        card.addView(browserDataRow, topMargin(14));
+
+        addDivider(card, 14);
+        TextView licensesDesc = text(getString(R.string.licenses_desc), 12, TEXT_DIM, false);
+        licensesDesc.setLineSpacing(dp(2), 1f);
+        TextView view = inlineAction(getString(R.string.action_view), GREEN_TEXT, true);
+        view.setOnClickListener(v -> chooseLicense());
+        card.addView(settingRow(getString(R.string.licenses_title), licensesDesc, view), topMargin(14));
+        return card;
+    }
+
+    private interface BrowserChange {
+        void run(long deadline) throws BridgeException;
+    }
+
+    private void setBrowserEnabled(boolean on) {
+        changeBrowser(until -> BrowserRpc.setEnabled(this, on, until), 0, !on);
+    }
+
+    /** What ends the browser's work waits for a page to let go, so none of it runs here. */
+    private void changeBrowser(BrowserChange change, int done, boolean endsTask) {
+        setEnabled(browserStop, false);
+        setEnabled(browserClear, false);
+        new Thread(() -> {
+            int message = done;
+            try {
+                String task = endsTask ? BrowserRpc.taskId(this) : "";
+                change.run(SystemClock.uptimeMillis() + 10_000);
+                if (endsTask) ControlClient.browserEnded(task);
+            } catch (BridgeException e) {
+                Log.w(TAG, "The browser could not be changed: " + e.code);
+                message = R.string.toast_browser_failed;
+            }
+            final int toast = message;
+            runOnUiThread(() -> {
+                if (toast != 0) Toast.makeText(getApplicationContext(), toast, Toast.LENGTH_LONG).show();
+                setEnabled(browserStop, true);
+                setEnabled(browserClear, true);
+                if (!isDestroyed()) updateUi();
+            });
+        }, "droidpod-browser").start();
+    }
+
+    /** Open-source licenses and notices in assets/. */
+    private static final String[][] LICENSES = {
+        {"Cefrium, CEF, Chromium, libtsgo", "THIRD_PARTY_NOTICES.md"},
+        {"GNU LGPL 3.0", "LGPL-3.0.txt"},
+        {"GNU GPL 3.0", "GPL-3.0.txt"},
+        {"Cefrium NOTICE", "CEFRIUM_NOTICE.txt"},
+        {"libtsgo (Apache 2.0)", "LIBTSGO_LICENSE.txt"},
+        {"libtsgo NOTICE", "LIBTSGO_NOTICE.txt"},
+    };
+
+    private void chooseLicense() {
+        String[] names = new String[LICENSES.length];
+        for (int i = 0; i < names.length; i++) names[i] = LICENSES[i][0];
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.licenses_title)
+                .setItems(names, (dialog, which) -> showLicense(LICENSES[which][0], LICENSES[which][1]))
+                .setNegativeButton(R.string.action_close, null)
+                .show();
+    }
+
+    /** One of them has two megabytes, so it is a list whose rows are made when they are scrolled to. */
+    private void showLicense(String name, String asset) {
+        List<String> parts = new ArrayList<>();
+        ArrayAdapter<String> rows = new ArrayAdapter<String>(this, 0, parts) {
+            @Override
+            public View getView(int position, View reuse, ViewGroup parent) {
+                TextView row = (TextView) reuse;
+                if (row == null) {
+                    row = text("", 11, TEXT, false);
+                    row.setTypeface(Typeface.MONOSPACE);
+                    row.setPadding(dp(16), 0, dp(16), 0);
+                }
+                row.setText(getItem(position));
+                return row;
+            }
+        };
+        ListView list = new ListView(this);
+        list.setDivider(null);
+        list.setSelector(new ColorDrawable(Color.TRANSPARENT));
+        list.setFastScrollEnabled(true);
+        list.setAdapter(rows);
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(name)
+                .setView(list)
+                .setPositiveButton(R.string.action_close, null)
+                .show();
+        new Thread(() -> {
+            List<String> read = new ArrayList<>();
+            try (BufferedReader in = new BufferedReader(
+                    new InputStreamReader(getAssets().open(asset), StandardCharsets.UTF_8))) {
+                StringBuilder part = new StringBuilder();
+                int lines = 0;
+                for (String line; (line = in.readLine()) != null; ) {
+                    if (part.length() > 0) part.append('\n');
+                    part.append(line);
+                    if (++lines % 40 == 0) {
+                        read.add(part.toString());
+                        part.setLength(0);
+                    }
+                }
+                read.add(part.toString());
+            } catch (IOException e) {
+                Log.w(TAG, "A license text could not be read: " + e.getClass().getSimpleName());
+            }
+            runOnUiThread(() -> {
+                if (dialog.isShowing()) rows.addAll(read);
+            });
+        }, "droidpod-license").start();
+    }
+
     // ---- Scripts ------------------------------------------------------------
 
-    private static final String[] SCRIPT_POLICIES = {"off", "saved_only", "run_approve_save", "full"};
 
     private LinearLayout buildScriptsCard() {
         LinearLayout card = card();
-        LinearLayout header = new LinearLayout(this);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        header.addView(text(getString(R.string.settings_scripts_title), 16, TEXT, true),
-                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        scriptsBadge = text("", 12, TEXT_DIM, true);
-        header.addView(scriptsBadge, wrap());
-        card.addView(header);
+        card.addView(text(getString(R.string.settings_scripts_title), 16, TEXT, true));
 
         TextView desc = text(getString(R.string.settings_scripts_desc), 12, TEXT_DIM, false);
         desc.setLineSpacing(dp(2), 1f);
         card.addView(desc, topMargin(4));
-
-        scriptPolicyDetail = text("", 12, TEXT_DIM, false);
-        scriptPolicyChange = inlineAction(getString(R.string.action_change), GREEN_TEXT, true);
-        scriptPolicyChange.setOnClickListener(v -> chooseScriptPolicy());
-        card.addView(settingRow(getString(R.string.settings_scripts_policy_label), scriptPolicyDetail,
-                scriptPolicyChange), topMargin(10));
-        scriptPolicyHint = text("", 12, HINT, false);
-        scriptPolicyHint.setLineSpacing(dp(2), 1f);
-        card.addView(scriptPolicyHint, topMargin(2));
-
-        scriptTempBox = new LinearLayout(this);
-        scriptTempBox.setGravity(Gravity.CENTER_VERTICAL);
-        scriptTempBox.setPadding(dp(12), dp(4), dp(8), dp(4));
-        GradientDrawable tbg = new GradientDrawable();
-        tbg.setCornerRadius(dp(10));
-        tbg.setColor(AMBER_SURFACE);
-        tbg.setStroke(dp(1), AMBER_STROKE);
-        scriptTempBox.setBackground(tbg);
-        scriptTempText = text("", 12, AMBER_TEXT, true);
-        scriptTempBox.addView(scriptTempText, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView endNow = inlineAction(getString(R.string.action_end_now), AMBER_TEXT, true);
-        endNow.setOnClickListener(v -> setScriptPolicy(null, true));
-        scriptTempBox.addView(endNow, wrap());
-        scriptTempBox.setVisibility(View.GONE);
-        card.addView(scriptTempBox, topMargin(10));
 
         stopScripts = inlineAction(getString(R.string.action_stop_scripts), AMBER_TEXT, true);
         stopScripts.setOnClickListener(v -> stopRunningScripts());
@@ -2128,62 +2289,16 @@ public class MainActivity extends Activity {
         return card;
     }
 
-    private String scriptPolicyLabel(String policy) {
-        switch (policy == null ? "" : policy) {
-            case "off":
-                return getString(R.string.script_policy_off);
-            case "saved_only":
-                return getString(R.string.script_policy_saved_only);
-            case "run_approve_save":
-                return getString(R.string.script_policy_run_approve_save);
-            case "full":
-                return getString(R.string.script_policy_full);
-            default:
-                return getString(R.string.script_policy_unknown);
-        }
-    }
-
-    private String scriptPolicyHintText(String policy) {
-        switch (policy == null ? "" : policy) {
-            case "off":
-                return getString(R.string.script_policy_off_hint);
-            case "saved_only":
-                return getString(R.string.script_policy_saved_only_hint);
-            case "run_approve_save":
-                return getString(R.string.script_policy_run_approve_save_hint);
-            case "full":
-                return getString(R.string.script_policy_full_hint);
-            default:
-                return "";
-        }
-    }
-
-    /** Shows the script policy and the saved scripts as tsfunnel last reported them. */
     private void renderScripts(BridgeState st) {
-        if (scriptsBadge == null) return;
-        boolean known = !st.scriptPolicy.isEmpty();
-        long now = System.currentTimeMillis();
-        boolean temp = known && st.tempPolicyUntil > now && !st.effectiveScriptPolicy.equals(st.scriptPolicy);
-        String effective = known ? st.effectiveScriptPolicy : "";
-        setText(scriptsBadge, known ? scriptPolicyLabel(effective) : "");
-        scriptsBadge.setTextColor("full".equals(effective) ? AMBER_TEXT : "off".equals(effective) ? TEXT_DIM : GREEN_TEXT);
-        setText(scriptPolicyDetail, scriptPolicyLabel(st.scriptPolicy));
-        setText(scriptPolicyHint, scriptPolicyHintText(st.scriptPolicy));
-        setEnabled(scriptPolicyChange, known);
-        setEnabled(stopScripts, known && !"off".equals(effective));
-        scriptTempBox.setVisibility(temp ? View.VISIBLE : View.GONE);
-        if (temp) {
-            String until = android.text.format.DateFormat.getTimeFormat(this).format(new Date(st.tempPolicyUntil));
-            setText(scriptTempText, getString(R.string.scripts_temp_banner, until));
-        }
-
+        if (scriptsListBox == null) return;
+        boolean known = "ok".equals(st.controlResult);
+        setEnabled(stopScripts, known);
         List<BridgeState.SavedScript> scripts = st.savedScripts;
         scriptsEmpty.setVisibility(known && scripts.isEmpty() ? View.VISIBLE : View.GONE);
         scriptsListBox.setVisibility(scripts.isEmpty() ? View.GONE : View.VISIBLE);
         StringBuilder sig = new StringBuilder();
         for (BridgeState.SavedScript sc : scripts) {
-            sig.append(sc.name).append('|').append(sc.description).append('|').append(sc.approved)
-                    .append('|').append(sc.enabled).append('|').append(sc.runCount).append('\n');
+            sig.append(sc.name).append('|').append(sc.description).append('|').append(sc.codeHash).append('|').append(sc.runCount).append('\n');
         }
         String nextSig = sig.toString();
         if (nextSig.equals(lastScriptsSignature)) return;
@@ -2201,9 +2316,7 @@ public class MainActivity extends Activity {
 
     private String scriptMeta(BridgeState.SavedScript sc) {
         StringBuilder meta = new StringBuilder();
-        meta.append(getString(sc.approved ? R.string.script_meta_approved : R.string.script_meta_not_approved));
-        if (!sc.enabled) meta.append(" · ").append(getString(R.string.script_meta_disabled));
-        meta.append(" · ").append(getString(R.string.script_meta_runs, (int) Math.min(Integer.MAX_VALUE, sc.runCount)));
+        meta.append(getString(R.string.script_meta_runs, (int) Math.min(Integer.MAX_VALUE, sc.runCount)));
         if (!sc.createdBy.isEmpty()) meta.append(" · ").append(getString(R.string.script_meta_by, sc.createdBy));
         return meta.toString();
     }
@@ -2212,7 +2325,7 @@ public class MainActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.VERTICAL);
         row.setPadding(dp(12), dp(10), dp(12), dp(10));
-        TextView name = text(sc.name, 14, sc.enabled ? TEXT : TEXT_DIM, true);
+        TextView name = text(sc.name, 14, TEXT, true);
         name.setSingleLine(true);
         name.setEllipsize(TextUtils.TruncateAt.END);
         row.addView(name);
@@ -2222,7 +2335,7 @@ public class MainActivity extends Activity {
             d.setEllipsize(TextUtils.TruncateAt.END);
             row.addView(d, topMargin(2));
         }
-        TextView meta = text(scriptMeta(sc), 12, sc.approved ? GREEN_TEXT : AMBER_TEXT, false);
+        TextView meta = text(scriptMeta(sc), 12, TEXT_DIM, false);
         meta.setSingleLine(true);
         meta.setEllipsize(TextUtils.TruncateAt.END);
         row.addView(meta, topMargin(2));
@@ -2232,36 +2345,6 @@ public class MainActivity extends Activity {
         return row;
     }
 
-    private void chooseScriptPolicy() {
-        String current = BridgeState.get().scriptPolicy;
-        String[] labels = new String[SCRIPT_POLICIES.length];
-        int checked = -1;
-        for (int i = 0; i < SCRIPT_POLICIES.length; i++) {
-            labels[i] = scriptPolicyLabel(SCRIPT_POLICIES[i]);
-            if (SCRIPT_POLICIES[i].equals(current)) checked = i;
-        }
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.dialog_script_policy_title)
-                .setSingleChoiceItems(labels, checked, (dialog, which) -> {
-                    dialog.dismiss();
-                    String chosen = SCRIPT_POLICIES[which];
-                    if (chosen.equals(current)) return;
-                    if ("full".equals(chosen)) {
-                        new AlertDialog.Builder(this)
-                                .setTitle(R.string.dialog_script_full_title)
-                                .setMessage(R.string.dialog_script_full_message)
-                                .setNegativeButton(R.string.action_cancel, null)
-                                .setPositiveButton(R.string.action_allow, (d2, w2) -> setScriptPolicy(chosen, false))
-                                .show();
-                    } else {
-                        setScriptPolicy(chosen, false);
-                    }
-                })
-                .setNegativeButton(R.string.action_cancel, null)
-                .show();
-    }
-
-    /** Sets the policy (null keeps it) and/or ends a temporary elevation, off the main thread. */
     private void stopRunningScripts() {
         new Thread(() -> {
             int message;
@@ -2276,51 +2359,22 @@ public class MainActivity extends Activity {
         }, "droidpod-script-stop").start();
     }
 
-    private void setScriptPolicy(String policy, boolean clearTemp) {
-        new Thread(() -> {
-            String message;
-            try {
-                ControlClient.setScriptPolicy(policy, clearTemp);
-                message = policy != null
-                        ? getString(R.string.toast_script_policy_set, scriptPolicyLabel(policy))
-                        : getString(R.string.toast_script_temp_ended);
-            } catch (Exception e) {
-                message = getString(R.string.toast_script_unreachable);
-            }
-            final String toast = message;
-            runOnUiThread(() -> {
-                Toast.makeText(this, toast, Toast.LENGTH_SHORT).show();
-                ControlClient.pollControl(this);
-                updateUi();
-            });
-        }, "droidpod-script-policy").start();
-    }
-
-    /**
-     * The script's code, read on the phone, with its switches. Every switch
-     * carries the hash of the code shown, so a script an agent replaced in the
-     * meantime is never approved, enabled or deleted unseen; Approve stays off
-     * until the code is on screen.
-     */
+    /** Delete only the version the owner has reviewed. */
     private void showScript(BridgeState.SavedScript sc) {
         ScrollView box = new ScrollView(this);
         TextView code = text(getString(R.string.script_loading_code), 12, TEXT, false);
         code.setTypeface(Typeface.MONOSPACE);
         code.setPadding(dp(20), dp(8), dp(20), dp(8));
         box.addView(code);
-        // The hash of the code on screen; until it loads, the one in the list.
-        final String[] shownHash = {sc.codeHash};
+        final String[] shownHash = {""};
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle(sc.name)
                 .setView(box)
-                .setPositiveButton(sc.approved ? R.string.action_withdraw_approval : R.string.action_approve,
-                        (d, w) -> updateScript(sc, shownHash[0], !sc.approved, null))
-                .setNeutralButton(sc.enabled ? R.string.action_disable : R.string.action_enable,
-                        (d, w) -> updateScript(sc, shownHash[0], null, !sc.enabled))
+                .setPositiveButton(R.string.action_cancel, null)
                 .setNegativeButton(R.string.action_delete, (d, w) -> confirmDeleteScript(sc, shownHash[0]))
                 .show();
-        android.widget.Button approve = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
-        if (!sc.approved && approve != null) approve.setEnabled(false);
+        Button delete = dialog.getButton(AlertDialog.BUTTON_NEGATIVE);
+        delete.setEnabled(false);
         new Thread(() -> {
             String text;
             String hash = "";
@@ -2338,30 +2392,10 @@ public class MainActivity extends Activity {
                 code.setText(shown);
                 if (!loadedHash.isEmpty()) {
                     shownHash[0] = loadedHash;
-                    if (approve != null) approve.setEnabled(true);
+                    delete.setEnabled(true);
                 }
             });
         }, "droidpod-script-code").start();
-    }
-
-    private void updateScript(BridgeState.SavedScript sc, String codeHash, Boolean approved, Boolean enabled) {
-        new Thread(() -> {
-            int failure;
-            try {
-                ControlClient.updateScript(sc.name, codeHash, approved, enabled);
-                failure = 0;
-            } catch (ControlClient.ScriptChangedException e) {
-                failure = R.string.toast_script_changed;
-            } catch (Exception e) {
-                failure = R.string.toast_script_unreachable;
-            }
-            final int message = failure;
-            runOnUiThread(() -> {
-                if (message != 0) Toast.makeText(this, message, Toast.LENGTH_LONG).show();
-                ControlClient.pollControl(this);
-                updateUi();
-            });
-        }, "droidpod-script-update").start();
     }
 
     private void confirmDeleteScript(BridgeState.SavedScript sc, String codeHash) {
@@ -2416,7 +2450,13 @@ public class MainActivity extends Activity {
         setEnabled(endTakeControl, false);
         ControlClient.controlPool.execute(() -> {
             try {
-                ControlClient.endTakeControl();
+                // The browser's turn ends here, with or without a server; tsfunnel
+                // then ends a handoff of the phone and drops the viewer of either.
+                try {
+                    BrowserRpc.endHold(this, SystemClock.uptimeMillis() + 5000);
+                } finally {
+                    ControlClient.endTakeControl();
+                }
             } catch (Exception e) {
                 runOnUiThread(() -> Toast.makeText(this, R.string.take_control_error, Toast.LENGTH_LONG).show());
             }

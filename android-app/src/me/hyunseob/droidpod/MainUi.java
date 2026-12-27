@@ -5,6 +5,8 @@ import java.util.Collections;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import me.hyunseob.droidpod.browser.BrowserSessionManager;
+import me.hyunseob.droidpod.browser.ManagedBrowserEngine;
 
 /**
  * What the main screen shows for one state of the app, worked out without
@@ -119,6 +121,15 @@ final class MainUi {
         String updateBlocker;
         /** BridgeState.updateCheckedAt in words. */
         String updateCheckedTime;
+        /** The owner's switch for the managed browser. */
+        boolean browserOn = true;
+        boolean browserShowOnPhone = true;
+        /** Why the browser cannot be used, or empty: a code of {@link ManagedBrowserEngine.Availability}. */
+        String browserReason = "";
+        BrowserSessionManager.State browserState = BrowserSessionManager.State.IDLE;
+        boolean browserLocked;
+        /** It may hold site data. */
+        boolean browserUsed;
         /** Localized strings; null falls back to English strings.xml (plain-JVM tests). */
         UiStrings strings;
     }
@@ -215,6 +226,18 @@ final class MainUi {
     boolean showChecks;
     String checksSummary;
     Tone checksTone;
+
+    // ---- Settings: the managed browser
+
+    /** False on an Android version that has none; then only the switch is there, and off. */
+    boolean browserSupported;
+    boolean browserOn;
+    boolean browserShowOnPhone;
+    boolean browserCanOpen;
+    String browserStatus;
+    Tone browserStatusTone;
+    boolean browserCanStop;
+    boolean browserCanClear;
 
     // ---- Updates: the card on Home, and the line in Settings
 
@@ -530,8 +553,52 @@ final class MainUi {
                 done);
         ui.checksTone = done == 5 ? Tone.GREEN : Tone.AMBER;
 
+        ui.browser(in, s);
         ui.updates(in, s);
         return ui;
+    }
+
+    private void browser(Inputs in, UiStrings s) {
+        browserSupported = in.sdk >= ManagedBrowserEngine.MIN_ANDROID_API;
+        browserOn = browserSupported && in.browserOn;
+        browserShowOnPhone = in.browserShowOnPhone;
+        browserCanOpen = browserOn && !in.paused && in.browserReason.isEmpty();
+        boolean active = in.browserState != BrowserSessionManager.State.IDLE;
+        browserCanStop = browserSupported && (active || in.browserLocked);
+        browserCanClear = browserSupported && (active || in.browserLocked || in.browserUsed);
+        browserStatusTone = active ? Tone.AMBER : Tone.DIM;
+        UiStrings.Key status;
+        switch (in.browserState) {
+            case READY:
+                status = UiStrings.Key.BROWSER_STATUS_AGENT;
+                browserStatusTone = Tone.GREEN;
+                break;
+            case WAITING:
+                status = UiStrings.Key.BROWSER_STATUS_WAITING;
+                break;
+            case OWNER:
+                status = UiStrings.Key.BROWSER_STATUS_OWNER;
+                break;
+            case DISCONNECTED:
+                status = UiStrings.Key.BROWSER_STATUS_DISCONNECTED;
+                break;
+            case OWNER_TABS:
+                status = UiStrings.Key.BROWSER_STATUS_OWNER_TABS;
+                break;
+            default:
+                if (!browserOn) {
+                    status = UiStrings.Key.BROWSER_STATUS_OFF;
+                } else if (!in.browserReason.isEmpty()) {
+                    status = UiStrings.Key.BROWSER_STATUS_FAILED;
+                    browserStatusTone = Tone.AMBER;
+                } else if (in.browserLocked) {
+                    status = UiStrings.Key.BROWSER_STATUS_LOCKED;
+                    browserStatusTone = Tone.AMBER;
+                } else {
+                    status = in.browserUsed ? UiStrings.Key.BROWSER_STATUS_KEPT : UiStrings.Key.BROWSER_STATUS_IDLE;
+                }
+        }
+        browserStatus = s.get(status);
     }
 
     private void updates(Inputs in, UiStrings s) {

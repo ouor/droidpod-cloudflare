@@ -32,7 +32,7 @@
   state pairingLockedUntilElapsed: now+90000ms -> 0
   state pairingFailures: 5 -> 0
   sent to tsfunnel: GET /control/status
-> tsfunnel reports a browser signed in to the script approval pages
+> tsfunnel reports a browser signed in to Take Control
   state ownerSessionCount: 0 -> 1
   sent to tsfunnel: GET /control/status
 > tsfunnel reports and signed out again

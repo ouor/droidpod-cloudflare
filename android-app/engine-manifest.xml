@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The managed browser's engine (Cefrium) brings a manifest of its own, which the
+  build merges into the app's. This file says what DroidPod does not take from
+  it. AndroidManifest.xml holds everything that is DroidPod's own and wins over
+  both; a permission has to be named there to end up in the APK
+  (MergedManifestTest checks the list).
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Lock-screen media controls, which DroidPod never turns on. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
+        tools:node="remove" />
+    <!-- Passkeys of the phone's owner for whatever site asks: a request then
+         fails with NotAllowedError. Its companion permission has to stay, see
+         AndroidManifest.xml. -->
+    <uses-permission android:name="android.permission.CREDENTIAL_MANAGER_SET_ORIGIN"
+        tools:node="remove" />
+    <!-- The merger adds these for old libraries that name no API level. -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"
+        tools:node="remove" />
+    <uses-permission android:name="android.permission.READ_PHONE_STATE"
+        tools:node="remove" />
+
+    <application>
+        <!-- Starts at every app start, before the first activity, and reads the
+             215 MB library ahead. CefriumBrowserEngine.prepare does the part
+             that has to be early; the engine itself starts with the first task. -->
+        <provider android:name="com.cefrium.CefriumInitProvider"
+            android:authorities="${applicationId}.cefriuminit" tools:node="remove" />
+        <!-- The private viewer draws Chromium frames itself. It uses no web
+             push, system media controls or picture-in-picture. -->
+        <service android:name="com.cefrium.CefriumPushService" tools:node="remove" />
+        <service android:name="com.cefrium.CefriumMediaService" tools:node="remove" />
+        <activity android:name="com.cefrium.internal.CefVideoPipActivity" tools:node="remove" />
+        <!-- androidx start-up code that nothing here uses. -->
+        <provider android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup" tools:node="remove" />
+        <receiver android:name="androidx.profileinstaller.ProfileInstallReceiver"
+            tools:node="remove" />
+    </application>
+</manifest>

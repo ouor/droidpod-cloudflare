@@ -4,18 +4,46 @@
   "result": {
     "resources": [
       {
-        "description": "Workflows, navigation, selectors, image zoom/crop, direct IME fallback, lists, notification replies, connection diagnostics, and outcome recovery.",
+        "description": "Start with DroidPod 1.0, choose a workflow guide, run checked TypeScript and recover from uncertain outcomes.",
         "mimeType": "text/markdown",
         "name": "guide",
         "title": "DroidPod Usage Guide",
         "uri": "droidpod://guide"
       },
       {
-        "description": "Complete phone_script API including globals, signatures, defaults, return shapes, catchable vs fatal errors, approval flow, and examples.",
+        "description": "Checked TypeScript methods, defaults, recovery and examples for phone and browser.",
         "mimeType": "text/markdown",
         "name": "script-api",
         "title": "DroidPod Script API Reference",
         "uri": "droidpod://script-api"
+      },
+      {
+        "description": "Open apps, select controls, type, capture images and act on notifications.",
+        "mimeType": "text/markdown",
+        "name": "guide:phone",
+        "title": "Android Phone and Notifications",
+        "uri": "droidpod://guide/phone"
+      },
+      {
+        "description": "Start and resume browser tasks, navigate tabs and act on snapshot refs.",
+        "mimeType": "text/markdown",
+        "name": "guide:browser",
+        "title": "Managed Browser",
+        "uri": "droidpod://guide/browser"
+      },
+      {
+        "description": "Invite the owner, verify return and manage shared TypeScript scripts.",
+        "mimeType": "text/markdown",
+        "name": "guide:handoff-and-scripts",
+        "title": "Owner Handoff and Saved Scripts",
+        "uri": "droidpod://guide/handoff-and-scripts"
+      },
+      {
+        "description": "Transfer Android files, update DroidPod and investigate connection failures.",
+        "mimeType": "text/markdown",
+        "name": "guide:ops",
+        "title": "Files, Updates and Connection Diagnostics",
+        "uri": "droidpod://guide/ops"
       }
     ]
   }

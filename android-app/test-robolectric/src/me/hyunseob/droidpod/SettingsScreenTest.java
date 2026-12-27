@@ -1,9 +1,16 @@
 package me.hyunseob.droidpod;
 
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+import me.hyunseob.droidpod.browser.FakeBrowserEngine;
+import org.json.JSONObject;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
+import org.robolectric.annotation.Config;
 
 /** The Settings tab: network mode, hostname, the notification webhook and the system checks. */
 @RunWith(RobolectricTestRunner.class)
@@ -118,24 +125,115 @@ public class SettingsScreenTest {
         }
     }
 
+    /** The switch, Stop and Clear work on the browser itself, with no server to ask. */
+    @Test
+    public void managedBrowser() throws Exception {
+        FakeBrowserEngine engine = new FakeBrowserEngine();
+        BrowserRpc.replace(new BrowserRpc(TestApp.app(), engine));
+        Transcript log = new Transcript();
+        Screen s = Screen.launch(log);
+        s.tap("Settings").refresh().show("never used");
+        assertTrue(s.canTap("Floating browser preview"));
+        assertTrue(s.canTap("Open browser"));
+        s.tap("Let agents use the browser").show("switched off");
+        assertFalse(s.canTap("Floating browser preview"));
+        assertFalse(s.canTap("Open browser"));
+        browser("agent", "browser_open", "{\"url\":\"https://shop.example/\"}", "browser_unavailable");
+        s.tap("Let agents use the browser").show("and on again");
+
+        browser("agent", "browser_open", "{\"url\":\"https://shop.example/\"}", "");
+        s.note("an agent opens a page").refresh().show("an agent at work");
+        s.tap("Stop");
+        s.dismissDialog().show("Stop asks first");
+        s.tap("Stop");
+        s.confirmDialog().refresh().show("stopped");
+        assertTrue(engine.last().closed);
+        browser("other", "browser_open", "{\"url\":\"https://shop.example/\"}", "");
+        s.tap("Clear");
+        s.confirmDialog().refresh().show("cleared");
+        assertEquals("[managed-1]", engine.deleted.toString());
+
+        browser("agent", "browser_open", "{\"url\":\"https://shop.example/\"}", "");
+        browser("agent", "browser_invite", "{\"task_id\":\"" + task + "\",\"page\":\"p1\"}", "");
+        s.note("the agent asks for the owner").refresh().show("waiting for the owner");
+        browser("", "browser_owner_begin", "{\"session\":\"viewer\"}", "");
+        s.note("the owner takes over").refresh().show("the owner has control");
+        browser("", "browser_owner_disconnect", "{\"session\":\"viewer\"}", "");
+        s.note("the owner's viewer is gone").refresh().show("nobody has control");
+        s.tap("Let agents use the browser").refresh().show("switched off, which ends it all");
+        assertTrue(engine.last().closed);
+        assertFalse(TakeControl.blocked(TestApp.app()));
+        Golden.check("screen-settings-browser", log.text());
+    }
+
+    private static String task;
+
+    /** One call as tsfunnel makes it; {@code code} is what it is refused with, or empty. */
+    private static void browser(String client, String action, String params, String code) throws Exception {
+        JSONObject p = new JSONObject(params);
+        if (!client.isEmpty()) p.put("_caller_id", client);
+        JSONObject answer = new RpcDispatcher(TestApp.service())
+                .dispatch(action, p, android.os.SystemClock.uptimeMillis() + 5_000, "", 0);
+        assertEquals(answer.toString(), code, answer.optString("error_code"));
+        JSONObject about = answer.optJSONObject("task");
+        if (about != null) task = about.getString("task_id");
+    }
+
+    @Test
+    @Config(sdk = 28)
+    public void android9HasNoManagedBrowser() {
+        BrowserRpc.replace(null);
+        Screen s = Screen.launch(new Transcript());
+        s.tap("Settings").refresh();
+        assertFalse(s.canTap("Let agents use the browser"));
+        assertFalse(s.canTap("Floating browser preview"));
+        assertFalse(s.canTap("Open browser"));
+        String shown = ScreenDump.of(s.activity);
+        assertTrue(shown, shown.contains("Requires Android 10+"));
+        assertFalse(shown, shown.contains("Cookies and site data") || shown.contains("The browser engine did not start"));
+    }
+
+    /** The bundled licenses and notices can be read in the app. */
+    @Test
+    public void licenses() throws Exception {
+        Transcript log = new Transcript();
+        Screen s = Screen.launch(log);
+        s.tap("Settings");
+        String[][] texts = {{"LGPL-3.0-or-later", "libcef.so", "libtsgo v0.2.0", "LIBTSGO_NOTICE.txt"},
+                {"GNU LESSER GENERAL PUBLIC LICENSE", "Version 3, 29 June 2007"},
+                {"GNU GENERAL PUBLIC LICENSE", "END OF TERMS AND CONDITIONS"},
+                {"License notice for The Chromium Project", "License notice for ffmpeg"},
+                {"Apache License", "Version 2.0, January 2004", "END OF TERMS AND CONDITIONS"},
+                {"NOTICES AND INFORMATION", "Microsoft Corporation", "parcel-bundler/watcher"}};
+        for (int i = 0; i < texts.length; i++) {
+            s.tap("View");
+            pick(log, s, i, "a license");
+            s.then("it is read");
+            StringBuilder all = new StringBuilder();
+            android.widget.ListAdapter rows = findList(log.dialog().getWindow().getDecorView()).getAdapter();
+            for (int r = 0; r < rows.getCount(); r++) all.append(rows.getItem(r)).append('\n');
+            for (String text : texts[i]) assertTrue(text, all.toString().toLowerCase().contains(text.toLowerCase()));
+            log.dialog().dismiss();
+        }
+    }
+
+    private static android.widget.ListView findList(android.view.View v) {
+        if (v instanceof android.widget.ListView) return (android.widget.ListView) v;
+        if (!(v instanceof android.view.ViewGroup)) return null;
+        android.view.ViewGroup g = (android.view.ViewGroup) v;
+        for (int i = 0; i < g.getChildCount(); i++) {
+            android.widget.ListView found = findList(g.getChildAt(i));
+            if (found != null) return found;
+        }
+        return null;
+    }
+
     private static final String DAILY = "{\"name\":\"daily-total\",\"description\":\"Reads the card total\","
-            + "\"created_by\":\"Claude\",\"approved\":true,\"enabled\":true,\"run_count\":3,"
+            + "\"created_by\":\"Claude\",\"run_count\":3,"
             + "\"code_hash\":\"d41y0000\"}";
     private static final String TIDY = "{\"name\":\"tidy\",\"description\":\"\",\"created_by\":\"\","
-            + "\"approved\":false,\"enabled\":false,\"run_count\":0,\"code_hash\":\"71d10000\"}";
+            + "\"run_count\":0,\"code_hash\":\"71d10000\"}";
 
-    /** tsfunnel's control status with a script policy and saved scripts. */
-    private static String scriptsStatus(String policy, String... scripts) {
-        return "{\"paused\":false,\"client_count\":0,\"script_policy\":\"" + policy + "\","
-                + "\"effective_script_policy\":\"" + policy + "\",\"scripts\":[" + String.join(",", scripts) + "]}";
-    }
-
-    private static String policyAnswer(String policy) {
-        return "{\"ok\":true,\"script_policy\":\"" + policy + "\",\"effective_script_policy\":\"" + policy
-                + "\",\"temp_policy_until\":0}";
-    }
-
-    /** Picks an item of the open list dialog (the script policy chooser). */
     private static void pick(Transcript log, Screen s, int item, String what) {
         android.app.AlertDialog d = log.dialog();
         if (d == null || !d.isShowing()) throw new AssertionError("no dialog is open");
@@ -144,68 +242,44 @@ public class SettingsScreenTest {
         s.then("the choice is applied");
     }
 
+    private static String scriptsStatus(String... scripts) {
+        return "{\"paused\":false,\"client_count\":0,\"scripts\":[" + String.join(",", scripts) + "]}";
+    }
+
     @Test
     public void scripts() throws Exception {
         java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("UTC"));
         try (FakeTsfunnel tsfunnel = new FakeTsfunnel()) {
-            tsfunnel.status(scriptsStatus("run_approve_save", DAILY, TIDY));
+            tsfunnel.status(scriptsStatus(DAILY, TIDY));
             tsfunnel.answer("/control/pause", 200, "{\"ok\":true}");
             Transcript log = new Transcript(tsfunnel);
             Screen s = Screen.launch(log);
             s.tap("Settings");
             ControlClient.pollControl(TestApp.app());
-            s.then("tsfunnel reports the policy and two saved scripts").refresh().showAll("Settings, scripts listed");
+            s.then("tsfunnel reports two saved scripts").refresh().showAll("Settings, scripts listed");
 
             tsfunnel.answer("/control/script-stop", 200, "{\"ok\":true,\"stopped\":1}");
-            s.tap("Stop all running scripts").then("only running scripts stop").show("policy stays unchanged");
+            s.tap("Stop all running scripts").then("only running scripts stop").show("saved scripts stay");
             tsfunnel.answer("/control/script-stop", 200, "{\"ok\":true,\"stopped\":0}");
             s.tap("Stop all running scripts").then("nothing is running");
 
-            tsfunnel.answer("/control/script-policy", 200, policyAnswer("saved_only"));
-            tsfunnel.status(scriptsStatus("saved_only", DAILY, TIDY));
-            s.tap("Change");
-            pick(log, s, 1, "Saved scripts only");
-            s.refresh().show("policy narrowed");
-
-            s.tap("Change");
-            pick(log, s, 3, "Full access");
-            s.show("full access asks first");
-            s.dismissDialog().show("and nothing changes when cancelled");
-
-            s.state("a client was given temporary full access", e -> {
-                e.effectiveScriptPolicy = "full";
-                e.tempPolicyUntil = 4102444800000L;
-            }).show("the temporary elevation and its end");
-            s.tap("End now").then("tsfunnel ends it").refresh().show("temporary access ended");
-
-            // An agent replaced tidy after the list was read: the phone shows
-            // the new code, and an approval given for the old one is refused.
-            tsfunnel.answer("/control/script-update", 409, "{\"ok\":false,\"error\":\"script_changed\"}");
             tsfunnel.answer("/control/script-get", 500, "{}");
-            s.tap("tidy").then("the code cannot be read").show("Approve stays off without the code");
-            org.junit.Assert.assertFalse("no approval without the code on screen",
-                    log.dialog().getButton(android.app.AlertDialog.BUTTON_POSITIVE).isEnabled());
+            s.tap("tidy").then("the code cannot be read").show("Delete stays off without the code");
+            org.junit.Assert.assertFalse("no deletion without the code on screen",
+                    log.dialog().getButton(android.app.AlertDialog.BUTTON_NEGATIVE).isEnabled());
             log.dialog().dismiss();
 
             tsfunnel.answer("/control/script-get", 200,
                     "{\"ok\":true,\"script\":{\"name\":\"tidy\",\"code\":\"click('OK');\\nreturn 2;\"},"
                             + "\"code_hash\":\"71d1c4a6\"}");
-            s.tap("tidy").then("the new code arrives").show("Approve on once the code is shown");
-            org.junit.Assert.assertTrue(log.dialog().getButton(android.app.AlertDialog.BUTTON_POSITIVE).isEnabled());
-            s.confirmDialog().then("tsfunnel refuses: the code changed").refresh().show("nothing approved");
-
-            tsfunnel.answer("/control/script-get", 200,
-                    "{\"ok\":true,\"script\":{\"name\":\"tidy\",\"code\":\"click('OK');\\nreturn 1;\"},"
-                            + "\"code_hash\":\"71d10000\"}");
-            tsfunnel.answer("/control/script-update", 200,
-                    "{\"ok\":true,\"script\":{\"name\":\"tidy\",\"approved\":true,\"enabled\":false,"
-                            + "\"code_hash\":\"71d10000\"}}");
-            tsfunnel.status(scriptsStatus("saved_only", DAILY, TIDY.replace("\"approved\":false", "\"approved\":true")));
-            s.tap("tidy").then("the code arrives").show("a script opened");
-            s.confirmDialog().then("tsfunnel approves it").refresh().show("approved on the phone");
+            s.tap("tidy").then("the new code arrives").show("Delete available once the code is shown");
+            org.junit.Assert.assertTrue(log.dialog().getButton(android.app.AlertDialog.BUTTON_NEGATIVE).isEnabled());
+            tsfunnel.answer("/control/script-delete", 409, "{\"ok\":false,\"error\":\"script_changed\"}");
+            s.dismissDialog().show("delete asks first");
+            s.confirmDialog().then("tsfunnel refuses the stale hash").refresh().show("nothing deleted");
 
             tsfunnel.answer("/control/script-delete", 200, "{\"ok\":true}");
-            tsfunnel.status(scriptsStatus("saved_only", TIDY.replace("\"approved\":false", "\"approved\":true")));
+            tsfunnel.status(scriptsStatus(TIDY));
             tsfunnel.answer("/control/script-get", 200,
                     "{\"ok\":true,\"script\":{\"name\":\"daily-total\",\"code\":\"return read('#total');\"},"
                             + "\"code_hash\":\"d41y0000\"}");

@@ -20,10 +20,10 @@ const (
 // RFC 8628. Only the client sees the device code. The browser can
 // approve a request by user code but cannot collect its tokens.
 type deviceGrant struct {
-	clientID, scope, userCode string
-	expires, nextPoll         time.Time
-	interval                  time.Duration
-	approved, denied          bool
+	clientID, userCode string
+	expires, nextPoll  time.Time
+	interval           time.Duration
+	approved, denied   bool
 }
 
 func (a *App) expireDevicesLocked(now time.Time) {
@@ -46,22 +46,11 @@ func (a *App) handleDevice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	form, err := url.ParseQuery(string(raw))
-	if err != nil || len(form["scope"]) > 1 {
+	if err != nil {
 		oauthError(w, 400, "invalid_request", "")
 		return
 	}
 	id, secret, sent := clientCredentials(r, form)
-	scope := scopeRead
-	for _, s := range strings.Fields(form.Get("scope")) {
-		switch s {
-		case scopeRead:
-		case scopeControl:
-			scope = scopeFull
-		default:
-			oauthError(w, 400, "invalid_scope", "")
-			return
-		}
-	}
 	a.mu.Lock()
 	if a.isPaused() {
 		a.mu.Unlock()
@@ -91,7 +80,7 @@ func (a *App) handleDevice(w http.ResponseWriter, r *http.Request) {
 	rand.Read(b[:])
 	s := base32.StdEncoding.EncodeToString(b[:])
 	user := s[:4] + "-" + s[4:8] + "-" + s[8:12]
-	a.devices[tokenHash(code)] = &deviceGrant{clientID: id, scope: scope, userCode: user,
+	a.devices[tokenHash(code)] = &deviceGrant{clientID: id, userCode: user,
 		expires: now.Add(deviceTTL), interval: deviceInterval, nextPoll: now.Add(deviceInterval)}
 	a.mu.Unlock()
 	uri := a.baseURL(r) + "/oauth/verify"
@@ -133,7 +122,7 @@ func (a *App) handleVerify(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		form, err = url.ParseQuery(string(raw))
-		if err != nil || len(form["user_code"]) > 1 || len(form["grant_scope"]) > 1 || len(form["deny"]) > 1 {
+		if err != nil || len(form["user_code"]) > 1 || len(form["deny"]) > 1 {
 			devicePage(w, 400, cat, cat.T("device_err_invalid_title"), esc(cat.T("device_err_try_again")))
 			return
 		}
@@ -156,7 +145,7 @@ func (a *App) handleVerify(w http.ResponseWriter, r *http.Request) {
 	for k, g := range a.devices {
 		if g.userCode == user && !g.approved && !g.denied {
 			key = k
-			d = consentData{ClientID: g.clientID, ClientName: a.state.Clients[g.clientID].ClientName, Scope: g.scope, UserCode: g.userCode}
+			d = consentData{ClientID: g.clientID, ClientName: a.state.Clients[g.clientID].ClientName, UserCode: g.userCode}
 			break
 		}
 	}
@@ -170,20 +159,10 @@ func (a *App) handleVerify(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	deny := form.Get("deny") == "1"
-	chosenScope := form.Get("grant_scope")
-	if !deny {
-		granted, ok := resolveGrantedScope(d.Scope, chosenScope)
-		if !ok {
-			devicePage(w, 400, cat, cat.T("device_err_invalid_title"), esc(cat.T("device_err_try_again")))
-			return
-		}
-		d.ReadOnly = scopeAllowsControl(d.Scope) && granted == scopeRead
-		if !a.approvePairing(w, cat, d, form.Get("pairing_code")) {
-			return
-		}
+	if !deny && !a.approvePairing(w, cat, d, form.Get("pairing_code")) {
+		return
 	}
-
-	// The phone RPC can overlap expiry, revocation or another decision.
+	// Recheck under the lock: the code may have expired or been decided or revoked.
 	a.mu.Lock()
 	g := a.devices[key]
 	if g == nil || g.approved || g.denied || !a.now().Before(g.expires) || a.isPaused() {
@@ -191,24 +170,14 @@ func (a *App) handleVerify(w http.ResponseWriter, r *http.Request) {
 		invalid()
 		return
 	}
-	if !deny {
-		granted, ok := resolveGrantedScope(g.scope, chosenScope)
-		if !ok {
-			a.mu.Unlock()
-			devicePage(w, 400, cat, cat.T("device_err_invalid_title"), esc(cat.T("device_err_try_again")))
-			return
-		}
-		g.scope = granted
-	}
 	g.approved, g.denied = !deny, deny
-	granted := g.scope
 	a.mu.Unlock()
 	if !deny && !a.unlessRevoked(gen, func() {
 		if form.Get("remember_owner") == "1" {
 			// See handleAuthorize: only on the owner's explicit opt-in.
 			a.issueOwnerSession(w, r, "device")
 		}
-		a.recordPaired(d.ClientID, d.ClientName, granted)
+		a.recordPaired(d.ClientID, d.ClientName)
 	}) {
 		// Revoke All took the approval back.
 		invalid()
@@ -226,7 +195,7 @@ func (a *App) handleVerify(w http.ResponseWriter, r *http.Request) {
 	devicePage(w, 200, cat, cat.T("device_approved_title"), body)
 }
 
-func (a *App) exchangeDevice(w http.ResponseWriter, r *http.Request, form url.Values) {
+func (a *App) exchangeDevice(w http.ResponseWriter, r *http.Request, form url.Values, gen uint64) {
 	w.Header().Set("Cache-Control", "no-store")
 	id, secret, sent := clientCredentials(r, form)
 	if id == "" || len(form["device_code"]) != 1 || form.Get("device_code") == "" {
@@ -239,7 +208,7 @@ func (a *App) exchangeDevice(w http.ResponseWriter, r *http.Request, form url.Va
 	now := a.now()
 	var problem string
 	switch {
-	case a.isPaused():
+	case a.isPaused() || gen != a.authGen.Load():
 		problem = "temporarily_unavailable"
 	case a.clientAuthProblemLocked(id, id, secret, sent) != "":
 		problem = "invalid_client"
@@ -262,10 +231,10 @@ func (a *App) exchangeDevice(w http.ResponseWriter, r *http.Request, form url.Va
 		problem = "authorization_pending"
 	default:
 		delete(a.devices, key)
-		access, refresh := a.issueTokensLocked(id, grant.scope, now)
+		access, refresh := a.issueTokensLocked(id, now)
 		_ = a.saveStateLocked()
 		a.mu.Unlock()
-		writeTokens(w, access, refresh, grant.scope)
+		writeTokens(w, access, refresh)
 		return
 	}
 	a.mu.Unlock()

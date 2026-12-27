@@ -70,13 +70,15 @@ func init() {
 // scriptFatalCodes end a script whatever it catches: they mean the phone is
 // not in a state where a script should go on acting.
 var scriptFatalCodes = map[string]bool{
-	"blocked_app":        true,
-	"protected_ui":       true,
-	"paused":             true,
-	"server_paused":      true,
-	"device_locked":      true,
-	"insufficient_scope": true,
-	"revoked":            true,
+	"blocked_app":   true,
+	"protected_ui":  true,
+	"paused":        true,
+	"server_paused": true,
+	"device_locked": true,
+	"revoked":       true,
+	"owner_control": true,
+	"task_lost":     true, "task_not_found": true, "waiting_for_owner": true,
+	"browser_unavailable": true,
 }
 
 // scriptLogCodes are the error codes tsfunnel itself gives a script's end.
@@ -99,12 +101,16 @@ func scriptLogCode(code string) string {
 }
 
 type scriptOptions struct {
-	Code       string
-	Args       map[string]any
-	Timeout    time.Duration
-	Caller     rpcCaller
-	Control    bool
-	LeaseTTLMs int64
+	Task         *browserRun
+	Admission    func() bool
+	Timeout      time.Duration
+	Caller       rpcCaller
+	LeaseTTLMs   int64
+	AcquirePhone func() (int64, bool)
+	// Checked programs have already passed preflight. Browser bindings,
+	// like the phone methods, are installed afresh in this run's VM.
+	Checked *checkedScript
+	Browser func(*goja.Runtime) (*goja.Object, error)
 }
 
 // scriptAbort is the value a script is interrupted with.
@@ -148,17 +154,19 @@ type scriptRun struct {
 	failure    *scriptFailure
 	editStatus map[string]any
 
-	logs        []string
-	logBytes    int
-	logCut      bool
-	outputs     map[string]any
-	outputBytes int
-	lastCall    string
+	logs           []string
+	logBytes       int
+	logCut         bool
+	outputs        map[string]any
+	outputBytes    int
+	pasteAttempted bool
 
 	// gopd is the built-in Object.getOwnPropertyDescriptor, taken before
 	// the script runs so the script cannot replace it.
-	gopd            goja.Callable
-	objectPrototype *goja.Object
+	gopd goja.Callable
+	// jsonParse is the built-in JSON.parse, taken at the same time.
+	jsonParse                       goja.Callable
+	objectPrototype, arrayPrototype *goja.Object
 
 	mu    sync.Mutex
 	abort *scriptAbort
@@ -176,18 +184,10 @@ func (a *App) runScript(parent context.Context, opts scriptOptions) map[string]a
 	}
 	defer s.cancel()
 
-	// Source maps are off for the script and for anything it evaluates:
-	// with them on, a "//# sourceMappingURL=" comment makes the parser read
-	// that path from the phone's storage.
-	ast, err := goja.Parse("script.js", "(function(){\n"+opts.Code+"\n})()", parser.WithDisableSourceMaps)
-	var prog *goja.Program
-	if err == nil {
-		prog, err = goja.CompileAST(ast, false)
+	if opts.Checked == nil || opts.Checked.program == nil {
+		return s.finish(nil, &scriptAbort{Code: "type_error", Message: "Missing checked program."})
 	}
-	if err != nil {
-		return s.finish(nil, &scriptAbort{Code: "script_syntax_error", Message: clipRunes(err.Error(), 1000)})
-	}
-
+	prog := opts.Checked.program
 	s.vm = goja.New()
 	s.vm.SetParserOptions(parser.WithDisableSourceMaps)
 	s.vm.SetMaxCallStackSize(maxScriptCallStack)
@@ -205,8 +205,33 @@ func (a *App) runScript(parent context.Context, opts scriptOptions) map[string]a
 	if a.isPaused() {
 		s.stop("paused", pausedMessage, "")
 	}
+	if task := opts.Task; task != nil && task.started && s.preflight("browser") {
+		// A continued task may already be near its idle limit.
+		if _, pe := a.browserCall(s.ctx, opts.Caller, "browser_touch", task.params("")); pe != nil {
+			if lostTask(pe.Code) {
+				task.forget()
+			}
+			return s.finish(nil, &scriptAbort{Code: pe.Code, Message: pe.Msg})
+		}
+		s.keepBrowserAlive(task.id)
+	}
 	val, runErr := s.runProgram(prog)
 	return s.finish(val, s.classify(runErr))
+}
+
+// Source maps must be disabled even during preflight. Otherwise a
+// sourceMappingURL comment can make the parser read a file on the phone.
+func compileScript(js string) (*goja.Program, error) {
+	tree, err := goja.Parse("script.js", js, parser.WithDisableSourceMaps)
+	if err != nil {
+		return nil, err
+	}
+	var budget foldBudget
+	budget.visit(reflect.ValueOf(tree.Body), 1, 1)
+	if budget.err != nil {
+		return nil, budget.err
+	}
+	return goja.CompileAST(tree, false)
 }
 
 func (s *scriptRun) runProgram(prog *goja.Program) (val goja.Value, err error) {
@@ -242,10 +267,6 @@ func (s *scriptRun) watch(parent context.Context, done chan struct{}) {
 		case <-t.C:
 			if s.a.isPaused() {
 				s.stop("paused", pausedMessage, "")
-				return
-			}
-			if s.a.scriptPolicy().Policy == scriptPolicyOff {
-				s.stop("script_policy_blocked", "scripting is switched off on this phone", "")
 				return
 			}
 			metrics.Read(sample)
@@ -286,8 +307,6 @@ func (s *scriptRun) checkCancellation() *scriptAbort {
 func (s *scriptRun) stopForContext(call string) {
 	if revokedContext(s.parent) {
 		s.stop("revoked", errAccessRevoked.Error(), call)
-	} else if scriptsOffContext(s.parent) {
-		s.stop("script_policy_blocked", "scripting is switched off on this phone", call)
 	} else if errors.Is(context.Cause(s.parent), errScriptPaused) {
 		s.stop("paused", pausedMessage, call)
 	} else if errors.Is(context.Cause(s.parent), errOwnerStop) {
@@ -413,7 +432,7 @@ func (s *scriptRun) finish(val goja.Value, ab *scriptAbort) map[string]any {
 		ab = stopped
 	}
 	out := map[string]any{
-		"ok":             ab == nil,
+		"ok": ab == nil, "stage": "execute", "executed": true,
 		"calls":          s.calls,
 		"mutating_calls": s.mutating,
 		"outputs":        s.outputs,
@@ -430,10 +449,19 @@ func (s *scriptRun) finish(val goja.Value, ab *scriptAbort) map[string]any {
 		}
 	} else {
 		out["error_code"] = ab.Code
-		if ab.failure != nil && ab.failure.hint != "" && ab.Code == "no_focused_field" {
+		if s.opts.Task != nil && (strings.HasPrefix(ab.Call, "page.") || strings.HasPrefix(ab.Call, "browser.")) {
+			switch ab.Code {
+			case "sensitive_field", "busy":
+				out["hint"] = hintFor(ab.Code, nil)
+			case "unsupported":
+				out["hint"] = "For captures use the screenshot MCP tool. For viewport changes use page.resize. Check help for supported methods."
+			default:
+				out["hint"] = "Inspect status and browser.tabs(), then take a fresh page snapshot. Never repeat an uncertain input."
+			}
+		} else if ab.failure != nil && ab.failure.hint != "" && ab.Code == "no_focused_field" {
 			out["hint"] = ab.failure.hint
 		} else if s.outcome() == outcomeSent && ab.Code == "invalid_args" {
-			out["hint"] = "Earlier inputs in this script were sent. Check screen_summary or phone_get_tree before retrying, and fix the invalid arguments (see droidpod://script-api)."
+			out["hint"] = "Earlier inputs in this script were sent. Check screen_summary or phone.read() before retrying, and fix the invalid arguments (see droidpod://script-api)."
 		}
 		if ab.Call == "type" && s.uncertain {
 			for k, v := range s.editStatus {
@@ -443,6 +471,9 @@ func (s *scriptRun) finish(val goja.Value, ab *scriptAbort) map[string]any {
 		out["error"] = ab.Message
 		if ab.Call != "" {
 			out["failed_call"] = ab.Call
+			if !strings.Contains(ab.Call, ".") {
+				out["failed_call"] = "phone." + ab.Call
+			}
 		}
 		// A step that failed (no_match, wait_timeout, a script error) is
 		// easier to fix with the screen it failed on. A stop (pause,
@@ -485,7 +516,8 @@ func fitsScriptResult(out map[string]any) bool {
 // failure screen summary (neither stopped, cancelled, paused, off, nor revoked).
 func (s *scriptRun) canExposeScreen() bool {
 	return s.aborted() == nil && s.ctx.Err() == nil && !s.a.isPaused() &&
-		s.a.scriptPolicy().Policy != scriptPolicyOff &&
+		!s.a.take.blocked() &&
+		(s.opts.Admission == nil || s.opts.Admission()) &&
 		!revokedContext(s.ctx) && !s.a.callerRevoked(s.opts.Caller)
 }
 
@@ -496,6 +528,19 @@ func (s *scriptRun) canExposeScreen() bool {
 // was switched off, no time is left, or the read itself was refused (a
 // protected app, DroidPod's own screen, a locked phone).
 func (s *scriptRun) failureScreen(ab *scriptAbort) string {
+	// The destination can echo the clip even if the paste reported failure.
+	// Never fetch or attach a diagnostic screen after a paste in this run.
+	if s.pasteAttempted {
+		return ""
+	}
+	// The lazy acquisition hook is cleared only after we hold the lease.
+	if s.opts.AcquirePhone != nil {
+		return ""
+	}
+	// No implicit physical-screen read on a managed browser failure.
+	if s.opts.Checked != nil && s.opts.Checked.target != "phone" {
+		return ""
+	}
 	// An invalid first step needs no diagnostic RPC either.
 	if ab.Code == "invalid_args" && s.calls == 0 {
 		return ""
@@ -579,6 +624,7 @@ var (
 // swipe, or submitting without text).
 var strictDefinedKeys = keySet(
 	"node_id", "target", "within", "text", "editable", "clickable",
+	"ref", "role", "name", "css",
 	"desc", "hint", "text_regex", "res_id", "class", "index", "exact",
 	"package", "text_gone", "wait_package", "until_text", "direction",
 	"item_res_id", "group_selector", "stop_on_text", "stop_regex",
@@ -592,6 +638,7 @@ type exporter struct {
 	entries             int
 	bytes               int
 	stack               map[*goja.Object]bool
+	jsonParams          bool
 	rejectUndefinedKeys map[string]bool
 }
 
@@ -634,6 +681,9 @@ func (e *exporter) spend(n int) error {
 
 func (e *exporter) value(v goja.Value, depth int) (any, error) {
 	if v == nil || goja.IsUndefined(v) {
+		if e.jsonParams {
+			return nil, errOptionObject
+		}
 		return exportOmit{}, nil
 	}
 	if goja.IsNull(v) {
@@ -648,6 +698,9 @@ func (e *exporter) value(v goja.Value, depth int) (any, error) {
 			return x, e.spend(20)
 		case float64:
 			if math.IsNaN(x) || math.IsInf(x, 0) {
+				if e.jsonParams {
+					return nil, errOptionObject
+				}
 				return nil, e.spend(4)
 			}
 			return x, e.spend(24)
@@ -663,6 +716,9 @@ func (e *exporter) value(v goja.Value, depth int) (any, error) {
 			str := x.String()
 			return str, e.spend(len(str) + 2)
 		}
+		if e.jsonParams {
+			return nil, errOptionObject
+		}
 		return exportOmit{}, nil // a symbol
 	}
 	if depth >= maxExportDepth || e.stack[obj] {
@@ -671,13 +727,20 @@ func (e *exporter) value(v goja.Value, depth int) (any, error) {
 	// When exporting options, never convert a Map, typed array or other
 	// exotic object into an empty set of options. Check proxies before
 	// inspecting the prototype. Leave result and log conversion unchanged.
-	if e.rejectUndefinedKeys != nil {
+	if e.jsonParams && obj.ExportType() != proxyExportType && obj.ClassName() == "Array" {
+		if depth == 0 || obj.Prototype() != e.s.arrayPrototype {
+			return nil, errOptionObject
+		}
+	} else if e.rejectUndefinedKeys != nil {
 		if obj.ExportType() != reflect.TypeOf(map[string]any{}) || obj.ClassName() != "Object" {
 			return nil, errOptionObject
 		}
 		if proto := obj.Prototype(); proto != nil && proto != e.s.objectPrototype {
 			return nil, errOptionObject
 		}
+	}
+	if e.s.opts.Checked != nil && obj.ExportType() == reflect.TypeOf((*goja.Promise)(nil)) {
+		return nil, errors.New("scripts are synchronous and cannot return a Promise")
 	}
 	if obj.ExportType() == proxyExportType {
 		return exportOmit{}, nil
@@ -714,6 +777,9 @@ func (e *exporter) array(obj *goja.Object, depth int) (any, error) {
 	if n < 0 || n > int64(e.entries) {
 		return nil, errExportTooLarge
 	}
+	if e.jsonParams && (len(obj.GetOwnPropertyNames()) != int(n)+1 || len(obj.Symbols()) != 0) {
+		return nil, errOptionObject
+	}
 	e.entries -= int(n)
 	if err := e.spend(2 + int(n)); err != nil {
 		return nil, err
@@ -722,6 +788,9 @@ func (e *exporter) array(obj *goja.Object, depth int) (any, error) {
 	for i := int64(0); i < n; i++ {
 		v, ok := e.prop(obj, strconv.FormatInt(i, 10))
 		if !ok {
+			if e.jsonParams {
+				return nil, errOptionObject
+			}
 			out = append(out, nil)
 			continue
 		}
@@ -834,177 +903,32 @@ func (s *scriptRun) exportJSON(v goja.Value, maxBytes int) (any, error) {
 func (s *scriptRun) install() error {
 	vm := s.vm
 	s.objectPrototype = vm.NewObject().Prototype()
+	s.arrayPrototype = vm.NewArray().Prototype()
 	if gopd, ok := goja.AssertFunction(vm.Get("Object").ToObject(vm).Get("getOwnPropertyDescriptor")); ok {
 		s.gopd = gopd
 	} else {
 		return errors.New("Object.getOwnPropertyDescriptor is missing")
 	}
-	set := func(name string, fn func(goja.FunctionCall) goja.Value) error {
-		return vm.Set(name, fn)
+	if parse, ok := goja.AssertFunction(vm.Get("JSON").ToObject(vm).Get("parse")); ok {
+		s.jsonParse = parse
+	} else {
+		return errors.New("JSON.parse is missing")
 	}
-	phone := func(name, action string, mutating bool, build func(goja.FunctionCall) map[string]any, post func(map[string]any) goja.Value) func(goja.FunctionCall) goja.Value {
-		return func(call goja.FunctionCall) goja.Value {
-			if !s.preflight(name, mutating) {
-				return goja.Undefined()
+	script := s.opts.Checked
+	if script.target != "browser" {
+		receiver := vm.CreateObject(nil)
+		for _, op := range operations {
+			if op.receiver != "phone" || op.name == "readField" {
+				continue
 			}
-			// Reject a stray options argument instead of dropping it.
-			maxArgs := 2
-			switch action {
-			case "status", "get_tree", "drag", "list_apps", "get_notifications", "reply_notification", "notification_action", "read_list":
-				maxArgs = 1
+			if err := receiver.Set(op.name, s.phoneBinding(op)); err != nil {
+				return err
 			}
-			if len(call.Arguments) > maxArgs {
-				outcome := ""
-				if mutating {
-					outcome = outcomeNotSent
-				}
-				s.throw(name, "invalid_args", outcome, fmt.Sprintf("expected at most %d arguments.", maxArgs), nil)
-			}
-			params := build(call)
-			res := s.call(name, action, mutating, params)
-			if res == nil {
-				return goja.Undefined()
-			}
-			if post != nil {
-				return post(res)
-			}
-			return vm.ToValue(res)
 		}
-	}
-	firstObj := func(name string, mutating bool) func(goja.FunctionCall) map[string]any {
-		return func(call goja.FunctionCall) map[string]any {
-			return s.objArg(name, mutating, call.Argument(0))
+		if err := vm.Set("phone", receiver); err != nil {
+			return err
 		}
-	}
-
-	fns := map[string]func(goja.FunctionCall) goja.Value{
-		"status": phone("status", "status", false, firstObj("status", false), func(res map[string]any) goja.Value {
-			if s.a.lease != nil {
-				if snap := s.a.lease.snapshot(s.opts.Caller.ClientID); snap != nil {
-					res["screen_lease"] = snap.toMap()
-				}
-			}
-			res["scripts"] = s.a.scriptsStatus()
-			res["resources"] = mcpResourceURIs()
-			return vm.ToValue(res)
-		}),
-		"read": phone("read", "get_tree", false, func(call goja.FunctionCall) map[string]any {
-			p := map[string]any{"format": "json"}
-			mergeInto(p, s.objArg("read", false, call.Argument(0)))
-			return p
-		}, func(res map[string]any) goja.Value {
-			if sc, ok := res["screen"].(map[string]any); ok {
-				if f, _ := sc["format"].(string); f == "json" {
-					delete(sc, "format")
-				}
-				return vm.ToValue(sc)
-			}
-			return vm.ToValue(res)
-		}),
-		"find": phone("find", "find", false, func(call goja.FunctionCall) map[string]any {
-			p := s.selectorArg("find", false, call.Argument(0), "text", false)
-			s.mergeOpts("find", false, p, s.objArg("find", false, call.Argument(1)))
-			return p
-		}, nil),
-		"click": phone("click", "click", true, func(call goja.FunctionCall) map[string]any {
-			p := s.selectorArg("click", true, call.Argument(0), "text", true)
-			s.mergeOpts("click", true, p, s.objArg("click", true, call.Argument(1)))
-			if v := p["return_screenshot"]; v != nil && v != false {
-				s.throw("click", "invalid_args", outcomeNotSent, "Use phone_click outside a script to return an image.", nil)
-			}
-			return p
-		}, nil),
-		"type": phone("type", "type", true, func(call goja.FunctionCall) map[string]any {
-			p := map[string]any{}
-			arg0 := call.Argument(0)
-			if arg0 != nil && !goja.IsUndefined(arg0) {
-				if _, isObj := arg0.(*goja.Object); isObj {
-					p = s.objArg("type", true, arg0)
-				} else if str, ok := arg0.Export().(string); ok {
-					p["text"] = str
-				} else {
-					s.throw("type", "invalid_args", outcomeNotSent, "expected a text string or options object.", nil)
-				}
-			}
-			opts := s.objArg("type", true, call.Argument(1))
-			s.mergeOpts("type", true, p, opts)
-			return p
-		}, nil),
-		"scroll": phone("scroll", "scroll", true, func(call goja.FunctionCall) map[string]any {
-			p := s.selectorArg("scroll", true, call.Argument(0), "direction", false)
-			s.mergeOpts("scroll", true, p, s.objArg("scroll", true, call.Argument(1)))
-			return p
-		}, nil),
-		"drag": phone("drag", "drag", true, func(call goja.FunctionCall) map[string]any {
-			p := s.objArg("drag", true, call.Argument(0))
-			if v := p["return_screenshot"]; v != nil && v != false {
-				s.throw("drag", "invalid_args", outcomeNotSent, "Use phone_drag outside a script to return an image.", nil)
-			}
-			return p
-		}, nil),
-		"pinch": phone("pinch", "pinch", true, func(call goja.FunctionCall) map[string]any {
-			p := map[string]any{}
-			if arg := call.Argument(0); arg != nil && !goja.IsUndefined(arg) {
-				if _, isObj := arg.(*goja.Object); isObj {
-					p = s.objArg("pinch", true, arg)
-				} else if x, ok := arg.Export().(int64); ok {
-					p["scale"] = float64(x)
-				} else if x, ok := arg.Export().(float64); ok {
-					p["scale"] = x
-				} else {
-					s.throw("pinch", "invalid_args", outcomeNotSent, "expected a scale number or options object.", nil)
-				}
-			}
-			s.mergeOpts("pinch", true, p, s.objArg("pinch", true, call.Argument(1)))
-			if v := p["return_screenshot"]; v != nil && v != false {
-				s.throw("pinch", "invalid_args", outcomeNotSent, "Use phone_pinch outside a script to return an image.", nil)
-			}
-			return p
-		}, nil),
-		"key": phone("key", "key", true, func(call goja.FunctionCall) map[string]any {
-			p := s.selectorArg("key", true, call.Argument(0), "key", false)
-			s.mergeOpts("key", true, p, s.objArg("key", true, call.Argument(1)))
-			return p
-		}, nil),
-		"wait": phone("wait", "wait", false, func(call goja.FunctionCall) map[string]any {
-			p := map[string]any{"return_tree": false}
-			// wait("Done") is wait({text: "Done"}); an object is a condition
-			// or a selector, and a second object adds options (timeout_ms).
-			arg0 := s.selectorArg("wait", false, call.Argument(0), "text", false)
-			s.mergeOpts("wait", false, arg0, s.objArg("wait", false, call.Argument(1)))
-			mergeInto(p, arg0)
-			return p
-		}, func(res map[string]any) goja.Value {
-			if m, _ := res["matched"].(bool); !m {
-				s.throw("wait", "wait_timeout", "", "the condition did not hold within timeout_ms", res)
-			}
-			return vm.ToValue(res)
-		}),
-		"globalAction": phone("globalAction", "global_action", true, func(call goja.FunctionCall) map[string]any {
-			p := s.selectorArg("globalAction", true, call.Argument(0), "action", false)
-			s.mergeOpts("globalAction", true, p, s.objArg("globalAction", true, call.Argument(1)))
-			return p
-		}, nil),
-		"openApp": phone("openApp", "open_app", true, func(call goja.FunctionCall) map[string]any {
-			p := s.selectorArg("openApp", true, call.Argument(0), "app", false)
-			s.mergeOpts("openApp", true, p, s.objArg("openApp", true, call.Argument(1)))
-			return p
-		}, nil),
-		"openUrl": phone("openUrl", "open_url", true, func(call goja.FunctionCall) map[string]any {
-			p := s.selectorArg("openUrl", true, call.Argument(0), "url", false)
-			s.mergeOpts("openUrl", true, p, s.objArg("openUrl", true, call.Argument(1)))
-			return p
-		}, nil),
-		"apps": phone("apps", "list_apps", false, func(call goja.FunctionCall) map[string]any {
-			return s.selectorArg("apps", false, call.Argument(0), "query", false)
-		}, nil),
-		"notifications":      phone("notifications", "get_notifications", false, firstObj("notifications", false), nil),
-		"notificationAction": phone("notificationAction", "notification_action", true, firstObj("notificationAction", true), nil),
-		"replyNotification":  phone("replyNotification", "reply_notification", true, firstObj("replyNotification", true), nil),
-		"readList":           phone("readList", "read_list", true, firstObj("readList", true), nil),
-		// readField runs in JS. Give it only checked own data properties,
-		// without inherited defaults or getters from Object.prototype.
-		"__readFieldOptions": func(call goja.FunctionCall) goja.Value {
+		if err := vm.Set("readFieldOptions", func(call goja.FunctionCall) goja.Value {
 			opts := s.objArg("readField", false, call.Argument(0))
 			out := vm.CreateObject(nil)
 			for k, v := range opts {
@@ -1018,30 +942,124 @@ func (s *scriptRun) install() error {
 				}
 			}
 			return out
-		},
-		"sleep":  s.sleep,
-		"log":    s.log,
-		"output": s.output,
-	}
-	for name, fn := range fns {
-		if err := set(name, fn); err != nil {
+		}); err != nil {
+			return err
+		}
+		if _, err := vm.RunString(readFieldPrelude); err != nil {
 			return err
 		}
 	}
-	// args is a frozen copy: the script can read it but changes nothing.
-	argsJSON, err := json.Marshal(s.opts.Args)
-	if err != nil || s.opts.Args == nil {
-		argsJSON = []byte("{}")
+	if script.target != "phone" {
+		var obj *goja.Object
+		var err error
+		if s.opts.Browser != nil {
+			obj, err = s.opts.Browser(vm)
+		} else if s.opts.Task != nil {
+			obj, err = s.browserObject("")
+		} else {
+			return errors.New("managed browser unavailable")
+		}
+		if err != nil {
+			return err
+		}
+		if err := vm.Set("browser", obj); err != nil {
+			return err
+		}
 	}
-	if err := vm.Set("__argsJSON", string(argsJSON)); err != nil {
+	if err := vm.Set("__argsJSON", script.argsJSON); err != nil {
 		return err
 	}
-	_, err = vm.RunString(scriptPrelude)
+	_, err := vm.RunString(checkedPrelude)
 	return err
 }
 
-// scriptPrelude defines what is easier said in JavaScript.
-const scriptPrelude = `
+func (s *scriptRun) phoneBinding(o operation) func(goja.FunctionCall) goja.Value {
+	return func(c goja.FunctionCall) goja.Value {
+		name := o.name
+		if !s.preflight(name) {
+			return goja.Undefined()
+		}
+		switch name {
+		case "sleep":
+			return s.sleep(c)
+		case "log":
+			return s.log(c)
+		case "output":
+			return s.output(c)
+		}
+		maxArgs := 1
+		if name == "back" {
+			maxArgs = 0
+		}
+		if o.key != "" && name != "apps" {
+			maxArgs = 2
+		}
+		if len(c.Arguments) > maxArgs {
+			s.throw(name, "invalid_args", outcomeNotSent, fmt.Sprintf("expected at most %d arguments.", maxArgs), nil)
+		}
+		v := c.Argument(0)
+		var p map[string]any
+		if name == "back" {
+			p = map[string]any{"action": "back"}
+		} else if o.key == "" {
+			p = s.objArg(name, o.control, v)
+		} else if o.key == "scale" && goja.IsNumber(v) {
+			p = map[string]any{o.key: v.ToFloat()}
+		} else {
+			p = s.selectorArg(name, o.control, v, o.key, name == "click")
+		}
+		if maxArgs == 2 {
+			s.mergeOpts(name, o.control, p, s.objArg(name, o.control, c.Argument(1)))
+		}
+		if p["return_screenshot"] == true {
+			s.throw(name, "invalid_args", outcomeNotSent, "Use screenshot outside a script to return an image.", nil)
+		}
+		if name == "read" {
+			if _, ok := p["format"]; !ok {
+				p["format"] = "json"
+			}
+		}
+		if name == "wait" {
+			if _, ok := p["return_tree"]; !ok {
+				p["return_tree"] = false
+			}
+		}
+		res := s.call(name, o.action, o.control, p)
+		if res == nil {
+			return goja.Undefined()
+		}
+		if name == "read" {
+			if sc, ok := res["screen"].(map[string]any); ok {
+				if code, _ := sc["error"].(string); code != "" {
+					s.throw(name, code, "", "Screen unavailable.", res)
+				}
+				if sc["format"] == "json" {
+					delete(sc, "format")
+				}
+				return s.vm.ToValue(sc)
+			}
+		}
+		if name == "wait" && res["matched"] != true {
+			s.throw(name, "wait_timeout", "", "the condition did not hold within timeout_ms", res)
+		}
+		return s.vm.ToValue(res)
+	}
+}
+
+// Computed names, aliases and type assertions can evade static checks.
+// Close the constructors reachable through function prototypes as well as
+// the globals, before any untrusted code runs in this VM.
+const checkedPrelude = freezeScriptArgs + `(function(g) {
+  const disabled = { value: undefined, writable: false, configurable: false };
+  for (const fn of [function(){}, function*(){}, async function(){}]) {
+    Object.defineProperty(Object.getPrototypeOf(fn), "constructor", disabled);
+  }
+  Object.defineProperty(g, "Function", disabled);
+  Object.defineProperty(g, "eval", disabled);
+  Object.defineProperty(g, "Promise", disabled);
+})(this);`
+
+const freezeScriptArgs = `
 (function (g) {
   function deepFreeze(o) {
     if (o && typeof o === 'object' && !Object.isFrozen(o)) {
@@ -1052,10 +1070,11 @@ const scriptPrelude = `
   }
   g.args = deepFreeze(JSON.parse(g.__argsJSON));
   delete g.__argsJSON;
-  var log = g.log;
-  g.console = Object.freeze({ log: log, info: log, warn: log, error: log, debug: log });
-  var readFieldOptions = g.__readFieldOptions;
-  delete g.__readFieldOptions;
+})(this);`
+
+const readFieldPrelude = `
+(function (g,readFieldOptions) {
+  delete globalThis.readFieldOptions;
   g.readField = function (selector, opts) {
     if (arguments.length > 2) {
       var extra = new Error('readField: expected at most two arguments');
@@ -1116,7 +1135,7 @@ const scriptPrelude = `
     }
     return v;
   };
-})(this);
+})(phone,readFieldOptions);
 `
 
 func mergeInto(dst, src map[string]any) {
@@ -1237,9 +1256,9 @@ func (s *scriptRun) stepBudget(limit time.Duration) time.Duration {
 	return limit
 }
 
-// preflight checks abort, pause, policy, revocation, and scope
+// preflight checks cancellation, owner control, revocation and task identity
 // before evaluating arguments or sending a phone RPC.
-func (s *scriptRun) preflight(name string, mutating bool) bool {
+func (s *scriptRun) preflight(name string) bool {
 	if s.aborted() != nil {
 		return false
 	}
@@ -1251,45 +1270,101 @@ func (s *scriptRun) preflight(name string, mutating bool) bool {
 		s.stop("paused", pausedMessage, name)
 		return false
 	}
-	if s.a.scriptPolicy().Policy == scriptPolicyOff {
-		s.stop("script_policy_blocked", "scripting is switched off on this phone", name)
-		return false
-	}
 	// The caller's access is checked again before every step: Revoke on
 	// the phone also cancels the run, and this closes the gap in between.
 	if revokedContext(s.ctx) || s.a.callerRevoked(s.opts.Caller) {
 		s.stop("revoked", errAccessRevoked.Error(), name)
 		return false
 	}
-	if mutating && !s.opts.Control {
-		s.stop("insufficient_scope", "this connection was approved for "+scopeRead+" only, so a script cannot call "+name, name)
+	if s.a.take.blocked() {
+		s.stop("owner_control", "The owner has control.", name)
 		return false
 	}
+	if s.opts.Admission != nil && !s.opts.Admission() {
+		s.stop("script_changed", "The saved script changed.", name)
+		return false
+	}
+	if s.opts.Task != nil || strings.HasPrefix(name, "browser.") || strings.HasPrefix(name, "page.") {
+		if s.opts.Task == nil || !s.opts.Task.valid() {
+			s.stop("task_lost", "Browser task unavailable.", name)
+			return false
+		}
+	}
 	return true
+}
+
+// These actions require an explicit delivery outcome, even on success.
+func browserRequiresOutcome(action string) bool {
+	switch action {
+	case "browser_click", "browser_type", "browser_scroll", "browser_press",
+		"browser_paste", "browser_cdp", "browser_evaluate":
+		return true
+	}
+	return false
+}
+
+// Only the refusals in android-app/BROWSER_RPC.md establish that no mutation
+// occurred. A load failure (including a new, unrecognized failure) can
+// follow a successful dispatch even when the bridge omitted the outcome.
+func browserRefusal(code string) bool {
+	switch code {
+	case "invalid_args", "invalid_url", "blocked_scheme", "blocked_address", "protected_ui",
+		"paused", "browser_unavailable",
+		"busy", "tab_limit", "task_not_found", "task_lost", "page_not_found", "owner_tab",
+		"stale_ref", "ambiguous_selector", "no_match", "snapshot_required", "page_crashed",
+		"page_closed", "waiting_for_owner", "owner_control", "stale_input", "no_agent",
+		"node_disabled", "not_editable", "not_visible", "obscured", "sensitive_field",
+		"clipboard_empty", "clipboard_protected", "clipboard_unavailable", "invalid_state",
+		"screen_off", "device_locked", "blocked_app", "accessibility_disabled",
+		"no_history", "unsupported", "update_running":
+		return true
+	}
+	return false
 }
 
 // call runs one phone action for the script. It returns nil after it has
 // stopped the script; a non-fatal failure is thrown as a JS error.
 func (s *scriptRun) call(name, action string, mutating bool, params map[string]any) map[string]any {
-	if !s.preflight(name, mutating) {
+	if !s.preflight(name) {
 		return nil
 	}
-	if pe := validateActionArgs(action, name, params); pe != nil {
-		outcome := ""
-		if mutating {
-			outcome = outcomeNotSent
+	if !strings.HasPrefix(action, "browser_") {
+		if pe := validateActionArgs(action, name, params); pe != nil {
+			outcome := ""
+			if mutating {
+				outcome = outcomeNotSent
+			}
+			m := map[string]any{"error_code": pe.Code, "error": pe.Msg}
+			if mutating {
+				m["outcome"] = outcomeNotSent
+			}
+			s.throw(name, pe.Code, outcome, pe.Msg, m)
+			return nil
 		}
-		m := map[string]any{"error_code": pe.Code, "error": pe.Msg}
-		if mutating {
-			m["outcome"] = outcomeNotSent
-		}
-		s.throw(name, pe.Code, outcome, pe.Msg, m)
-		return nil
 	}
 	left := s.stepBudget(time.Duration(phoneBudgetFor(action)) * time.Millisecond)
 	if left < 200*time.Millisecond {
 		s.stop("script_timeout", "too little time remains for another phone call", name)
 		return nil
+	}
+	if !s.preflight(name) {
+		return nil
+	}
+	if !strings.HasPrefix(action, "browser_") && s.opts.AcquirePhone != nil {
+		hold, ok := s.opts.AcquirePhone()
+		if !ok {
+			s.stop("busy", "Another client has the phone. Check status.", name)
+			return nil
+		}
+		s.opts.LeaseTTLMs = hold
+		s.opts.AcquirePhone = nil
+		if !s.preflight(name) {
+			return nil
+		}
+	}
+	ttl := s.opts.LeaseTTLMs
+	if strings.HasPrefix(action, "browser_") {
+		ttl = 0
 	}
 	s.calls++
 	if mutating {
@@ -1301,11 +1376,12 @@ func (s *scriptRun) call(name, action string, mutating bool, params map[string]a
 			s.mutating--
 		}
 	}
-	s.lastCall = name
-	res, err := s.a.callPhoneRPCBudget(s.ctx, action, params, s.opts.Caller, s.opts.LeaseTTLMs, left.Milliseconds())
-	if s.ctx.Err() != nil {
-		s.stopForContext(name)
+	phonePaste := action == "key" && params["key"] == "paste"
+	if phonePaste {
+		s.pasteAttempted = true
 	}
+	res, err := s.a.callPhoneRPCBudget(s.ctx, action, params, s.opts.Caller, ttl, left.Milliseconds())
+	s.preflight(name)
 	if ab := s.aborted(); ab != nil {
 		// Stopped while the step was out: if it was an input, nobody knows
 		// whether it landed.
@@ -1318,6 +1394,14 @@ func (s *scriptRun) call(name, action string, mutating bool, params map[string]a
 		var pe *phoneError
 		if !errors.As(err, &pe) {
 			pe = &phoneError{outcomeUnknown, "bridge_error", err.Error()}
+		}
+		if strings.HasPrefix(action, "browser_") {
+			if pe.Code == "unknown_action" {
+				pe = &phoneError{outcomeNotSent, "browser_unavailable", "Managed browser unavailable."}
+			}
+			if lostTask(pe.Code) {
+				s.opts.Task.forget()
+			}
 		}
 		notSent(pe.Outcome)
 		if pe.Outcome == outcomeUnknown {
@@ -1347,6 +1431,39 @@ func (s *scriptRun) call(name, action string, mutating bool, params map[string]a
 		return nil
 	}
 	outcome, _ := m["outcome"].(string)
+	// Never treat a lost or malformed button receipt as permission to continue.
+	if action == "notification_action" && outcome != outcomeSent && outcome != outcomeNotSent {
+		outcome = outcomeUnknown
+	}
+	if action == "scroll" && m["error_code"] == "reached_end" && outcome == "" {
+		outcome = outcomeNotSent
+	}
+	if strings.HasPrefix(action, "browser_") {
+		if m["owner_control"] == true || m["error_code"] == "owner_control" {
+			m["error_code"], m["error"] = "owner_control", "The owner has control."
+		}
+		if lostTask(optString(m, "error_code")) {
+			s.opts.Task.forget()
+		}
+		if m["error_code"] == "unknown_action" {
+			m["error_code"] = "browser_unavailable"
+		}
+		if mutating {
+			code := optString(m, "error_code")
+			switch {
+			case outcome == outcomeUnknown || outcome == outcomeSent:
+				// Never downgrade an explicit delivery or uncertainty.
+			case code == "navigation_failed":
+				outcome = outcomeSent
+			case code != "" && browserRefusal(code):
+				outcome = outcomeNotSent
+			case code == "" && outcome == "" && m["ok"] == true && !browserRequiresOutcome(action):
+				outcome = outcomeSent
+			default:
+				outcome = outcomeUnknown
+			}
+		}
+	}
 	notSent(outcome)
 	if mutating {
 		switch outcome {
@@ -1367,6 +1484,10 @@ func (s *scriptRun) call(name, action string, mutating bool, params map[string]a
 		}
 		s.stop(fatal, msg, name)
 		return nil
+	}
+	if phonePaste {
+		// Older bridges may still attach the screen on success or failure.
+		delete(m, "screen")
 	}
 	if stopped, _ := m["stopped_by"].(string); stopped == outcomeUnknown {
 		if mutating {
@@ -1440,7 +1561,9 @@ func (s *scriptRun) throw(call, code, outcome, msg string, result map[string]any
 		_ = obj.Set("outcome", outcome)
 	}
 	f := &scriptFailure{err: obj, code: code}
-	if code == "no_focused_field" {
+	if code == "unsupported" && call == "page.cdp" {
+		f.hint = "Use the screenshot MCP tool for captures and page.resize for viewport changes."
+	} else if code == "no_focused_field" {
 		f.hint, _ = result["hint"].(string)
 	}
 	if f.hint != "" {

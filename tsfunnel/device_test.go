@@ -87,7 +87,7 @@ func TestDeviceFlow(t *testing.T) {
 		t.Fatal("manual entry missing")
 	}
 	page := verifyDevice(t, s, form, false, 200)
-	if strings.Contains(page, poll.Get("device_code")) || !strings.Contains(page, form.Get("user_code")) || !strings.Contains(page, scopeRead) || strings.Contains(page, scopeControl) {
+	if strings.Contains(page, poll.Get("device_code")) || !strings.Contains(page, form.Get("user_code")) || !strings.Contains(page, "full access") || strings.Contains(page, "grant_scope") {
 		t.Fatal("incorrect consent page")
 	}
 	clock.t = clock.t.Add(deviceInterval)
@@ -96,7 +96,7 @@ func TestDeviceFlow(t *testing.T) {
 	form.Set("pairing_code", "111111")
 	verifyDevice(t, s, form, true, 401)
 	form.Set("pairing_code", testCode)
-	form.Set("scope", scopeFull)
+	form.Set("scope", "default")
 	approvedPage := verifyDevice(t, s, form, true, 200)
 	if !strings.Contains(approvedPage, "Request approved") || !strings.Contains(approvedPage, `href="https://github.com/HyunSeob/droidpod"`) {
 		t.Fatal("approval failed or missing GitHub star link")
@@ -107,12 +107,12 @@ func TestDeviceFlow(t *testing.T) {
 	deviceError(t, s, poll, "invalid_grant")
 	poll.Set("client_id", c.ClientID)
 	status, out := exchange(t, s, poll)
-	if status != 200 || out["scope"] != scopeRead || mcpStatus(t, s, out["access_token"].(string)) != 200 {
+	if status != 200 || out["scope"] != oauthScope || mcpStatus(t, s, out["access_token"].(string)) != 200 {
 		t.Fatal("device token failed")
 	}
 	deviceError(t, s, poll, "expired_token")
 	status, out = exchange(t, s, url.Values{"grant_type": {"refresh_token"}, "client_id": {c.ClientID}, "refresh_token": {out["refresh_token"].(string)}})
-	if status != 200 || out["scope"] != scopeRead {
+	if status != 200 || out["scope"] != oauthScope {
 		t.Fatal("refresh failed")
 	}
 	a.revokeAll()
@@ -128,8 +128,8 @@ func TestDeviceLimitsAndDecisions(t *testing.T) {
 	deviceRequest(t, s, f, 401)
 	f.Set("client_secret", c.ClientSecret)
 	f.Set("scope", "unknown")
-	deviceRequest(t, s, f, 400)
-	f.Set("scope", scopeControl)
+	deviceRequest(t, s, f, 200)
+	f.Set("scope", "phone:control")
 	poll, form := deviceRequest(t, s, f, 200)
 	deviceError(t, s, poll, "invalid_client")
 	poll.Set("client_secret", c.ClientSecret)
@@ -138,8 +138,8 @@ func TestDeviceLimitsAndDecisions(t *testing.T) {
 	verifyDevice(t, s, form, false, 503)
 	deviceError(t, s, poll, "temporarily_unavailable")
 	a.setPaused(false)
-	if !strings.Contains(verifyDevice(t, s, form, false, 200), scopeFull) {
-		t.Fatal("control scope missing")
+	if !strings.Contains(verifyDevice(t, s, form, false, 200), "managed browser") {
+		t.Fatal("consent summary missing")
 	}
 	form.Set("deny", "1")
 	declinedPage := verifyDevice(t, s, form, true, 200)
@@ -201,88 +201,5 @@ func TestDeviceCapacityAndPruning(t *testing.T) {
 	deviceRequest(t, s, f, 200)
 	if len(a.devices) != 1 {
 		t.Fatal("expired requests retained")
-	}
-}
-
-func TestDeviceFlowDownscoping(t *testing.T) {
-	a, clock, s := newTestApp(t)
-	c := deviceClient(t, s, "none")
-
-	// Full request shows scope choice without initial autofocus and lets the owner narrow to read-only.
-	poll, form := deviceRequest(t, s, url.Values{"client_id": {c.ClientID}, "scope": {scopeFull}}, 200)
-	page := verifyDevice(t, s, form, false, 200)
-	if !strings.Contains(page, `name="grant_scope"`) || !strings.Contains(page, `value="`+scopeFull+`" checked`) || strings.Contains(page, "autofocus") {
-		t.Fatalf("device full consent page missing scope selector or has initial autofocus:\n%s", page)
-	}
-	// Duplicate or unknown grant_scope and duplicate deny fail closed with 400.
-	badForm := url.Values{"user_code": {form.Get("user_code")}, "pairing_code": {testCode}, "grant_scope": {"unknown"}}
-	verifyDevice(t, s, badForm, true, 400)
-	dupGrant := url.Values{"user_code": {form.Get("user_code")}, "pairing_code": {testCode}, "grant_scope": {scopeRead, scopeFull}}
-	verifyDevice(t, s, dupGrant, true, 400)
-	dupDeny := url.Values{"user_code": {form.Get("user_code")}, "deny": {"1", "0"}}
-	verifyDevice(t, s, dupDeny, true, 400)
-
-	// Read-only selection survives both 401 mismatch and 429 lockout retries, with autofocus on retry.
-	form.Set("grant_scope", scopeRead)
-	form.Set("pairing_code", "111111")
-	for i := 1; i < pairingFreeAttempts; i++ {
-		retryPage := verifyDevice(t, s, form, true, 401)
-		if !strings.Contains(retryPage, `value="`+scopeRead+`" checked`) || !strings.Contains(retryPage, "autofocus") {
-			t.Fatalf("device 401 retry did not preserve read-only choice with autofocus:\n%s", retryPage)
-		}
-	}
-	lockPage := verifyDevice(t, s, form, true, 429)
-	if !strings.Contains(lockPage, `value="`+scopeRead+`" checked`) {
-		t.Fatalf("device 429 retry did not preserve read-only choice:\n%s", lockPage)
-	}
-	a.unlockPairing()
-	form.Set("pairing_code", testCode)
-	if !strings.Contains(verifyDevice(t, s, form, true, 200), "Request approved") {
-		t.Fatal("device downscoped approval failed")
-	}
-	clock.t = clock.t.Add(deviceInterval)
-	status, out := exchange(t, s, poll)
-	if status != 200 || out["scope"] != scopeRead {
-		t.Fatalf("device downscoped token: status=%d out=%v, want %q", status, out, scopeRead)
-	}
-	// Verify downscoped Device Flow token is actually blocked from mutating MCP calls.
-	req, _ := http.NewRequest("POST", s.URL+"/mcp", strings.NewReader(
-		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"phone_global_action","arguments":{"action":"home"}}}`))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+out["access_token"].(string))
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	bodyBytes, _ := io.ReadAll(resp.Body)
-	resp.Body.Close()
-	if !strings.Contains(string(bodyBytes), "insufficient_scope") {
-		t.Fatalf("downscoped device token allowed control: %s", string(bodyBytes))
-	}
-	status, refreshed := exchange(t, s, url.Values{
-		"grant_type":    {"refresh_token"},
-		"client_id":     {c.ClientID},
-		"refresh_token": {out["refresh_token"].(string)},
-		"scope":         {scopeFull},
-	})
-	if status != 200 || refreshed["scope"] != scopeRead {
-		t.Fatalf("device downscoped refresh: status=%d out=%v, want %q", status, refreshed, scopeRead)
-	}
-
-	// A read-only device request offers no selector and rejects widening via grant_scope with 400.
-	poll, form = deviceRequest(t, s, url.Values{"client_id": {c.ClientID}, "scope": {scopeRead}}, 200)
-	readPage := verifyDevice(t, s, form, false, 200)
-	if strings.Contains(readPage, `name="grant_scope"`) {
-		t.Fatalf("read-only device consent page should not show scope selector:\n%s", readPage)
-	}
-	form.Set("grant_scope", scopeFull)
-	form.Set("pairing_code", testCode)
-	verifyDevice(t, s, form, true, 400)
-	form.Del("grant_scope")
-	verifyDevice(t, s, form, true, 200)
-	clock.t = clock.t.Add(deviceInterval)
-	status, out = exchange(t, s, poll)
-	if status != 200 || out["scope"] != scopeRead {
-		t.Fatalf("read-only device request was widened: status=%d out=%v", status, out)
 	}
 }

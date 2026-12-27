@@ -10,6 +10,8 @@
 | Repeated calls are slow | [TLS delays](#diagnosing-tls-delays) |
 | Phone sleeps or stays locked | [Device compatibility](#device-compatibility) |
 | Screenshots stop working after Pause or Revoke | [Screenshot consent](#screenshot-consent) |
+| Browser unavailable | Check [`status.browser.reason`](tools.md#browser-tasks). The browser requires Android 10+ and **Settings → Managed Browser → Let agents use the browser**. |
+| Floating preview missing | On Android 10+, enable **Settings → Managed Browser → Floating browser preview**, connect Accessibility and keep the screen on and unlocked. Close protected apps and turn off Black screen. The [preview](take-control.md#watch-or-browse-on-the-phone) hides during phone actions, captures and Take Control. If you tapped **×**, it stays hidden for this task. |
 | Agent access stays blocked after a handoff | [Reconnect or end Take Control](take-control.md#reconnect-or-end-a-session) |
 
 ## If setup stalls
@@ -28,7 +30,7 @@
 - **Paired but missing access.** Pairing grants no Android permissions.
   **Continue without all permissions** skips checks once Tailscale is live.
   Review Home or **Settings → System checks**. Grant **Notifications** and
-  **Notification access** separately, then retry `phone_status`.
+  **Notification access** separately, then retry `status`.
 
 ## Accessibility disconnects
 
@@ -45,7 +47,7 @@ may help. Confirm reconnection before resuming.
 ## Connection diagnostics
 
 Before restarting, open **Settings → Network → Connection diagnostics** on the phone.
-Retry `phone_status` from the affected client. After a few seconds compare UTC times.
+Retry `status` from the affected client. After a few seconds compare UTC times.
 A dash means no observation.
 
 - **Local control** tracks sync with the server. **RPC listening** and **Last RPC**
@@ -115,9 +117,14 @@ individual tasks. They do not establish that every feature works on a given mode
 On Android 9 and 10, pausing DroidPod, revoking even one client’s access or restarting
 the app ends screen capture. Resuming access does not restore it. On the phone, tap
 **Enable screenshots** in DroidPod and approve Android’s prompt. A remote client cannot
-grant consent. Check that `phone_status.screenshot_consent` reads `granted`.
+grant consent. Check that `status.screenshot_consent` reads `granted`.
 
 ## Known limitations
+
+- The managed browser needs Android 10+. Check `status.browser.available` and
+  **Settings → Managed Browser**. A sleeping tab may reload without unsaved
+  edits. [End a disconnected browser task](take-control.md#take-over-the-managed-browser)
+  before starting a new one.
 
 - A field whose input type is `VISIBLE_PASSWORD` is masked too, which also hides a few non-secret fields
   that use it to disable autocorrect.

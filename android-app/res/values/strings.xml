@@ -145,10 +145,10 @@
     <string name="action_copy_first_prompt">Copy first prompt</string>
     <string name="action_copy_setup_prompt">Copy setup prompt</string>
     <string name="clipboard_agent_prompt">Agent prompt</string>
-    <!-- Keep MCP tool names and OAuth protocol identifiers (RFC 8628, phone:read, phone:control, phone_status) untranslated. -->
-    <string name="prompt_setup_funnel">Help me connect my Android phone via DroidPod at %1$s using Streamable HTTP and OAuth (guide: https://hyunseob.github.io/droidpod/agent-setup.md). If there is no MCP connector menu or it fails, do not stop just because that menu is missing: check whether your shell or HTTP tool (such as curl or Python) can send HTTPS requests and save tokens privately in a workspace file (never in chat or logs), and if so use RFC 8628 Device Flow (register for urn:ietf:params:oauth:grant-type:device_code, request phone:read phone:control without a localhost callback, show the request code and verification link, poll for approval) to call MCP directly. Only if neither route works, guide me through connector settings and report which step failed. I will enter the pairing code only on the DroidPod consent page. Once authorized, call phone_status and report any setup issues. If phone_status succeeds and you support skills, offer to install the optional DroidPod skill (https://raw.githubusercontent.com/HyunSeob/droidpod/main/SKILL.md) once. Install it only with my explicit consent.</string>
-    <string name="prompt_setup_tailnet">Help me connect my Android phone via DroidPod at %1$s using Streamable HTTP and OAuth (guide: https://hyunseob.github.io/droidpod/agent-setup.md). The MCP client must be on my tailnet. If there is no MCP connector menu or it fails, do not stop just because that menu is missing: check whether your shell or HTTP tool (such as curl or Python) can send HTTPS requests and save tokens privately in a workspace file (never in chat or logs), and if so use RFC 8628 Device Flow (register for urn:ietf:params:oauth:grant-type:device_code, request phone:read phone:control without a localhost callback, show the request code and verification link, poll for approval) to call MCP directly. Only if neither route works, guide me through connector settings and report which step failed. I will enter the pairing code only on the DroidPod consent page. Once authorized, call phone_status and report any setup issues. If phone_status succeeds and you support skills, offer to install the optional DroidPod skill (https://raw.githubusercontent.com/HyunSeob/droidpod/main/SKILL.md) once. Install it only with my explicit consent.</string>
-    <string name="prompt_first">Call phone_status to check my Android phone. If phone_status succeeds and you support skills, offer to install the optional DroidPod skill (https://raw.githubusercontent.com/HyunSeob/droidpod/main/SKILL.md) once. Install it only with my explicit consent. Based on my goals, suggest three useful tasks you can do with it. Offer a Calculator demo. Wait for me to choose.</string>
+    <!-- Keep MCP tool names and OAuth protocol identifiers (RFC 8628, droidpod, status) untranslated. -->
+    <string name="prompt_setup_funnel">Help me connect my Android phone via DroidPod at %1$s using Streamable HTTP and OAuth (guide: https://hyunseob.github.io/droidpod/agent-setup.md). If there is no MCP connector menu or it fails, do not stop just because that menu is missing: check whether your shell or HTTP tool (such as curl or Python) can send HTTPS requests and save tokens privately in a workspace file (never in chat or logs), and if so use RFC 8628 Device Flow (register for urn:ietf:params:oauth:grant-type:device_code, request droidpod without a localhost callback, show the request code and verification link, poll for approval) to call MCP directly. Only if neither route works, guide me through connector settings and report which step failed. I will enter the pairing code only on the DroidPod consent page. Once authorized, call status and report any setup issues. If status succeeds and you support skills, offer to install the optional DroidPod skill (https://raw.githubusercontent.com/HyunSeob/droidpod/main/SKILL.md) once. Install it only with my explicit consent.</string>
+    <string name="prompt_setup_tailnet">Help me connect my Android phone via DroidPod at %1$s using Streamable HTTP and OAuth (guide: https://hyunseob.github.io/droidpod/agent-setup.md). The MCP client must be on my tailnet. If there is no MCP connector menu or it fails, do not stop just because that menu is missing: check whether your shell or HTTP tool (such as curl or Python) can send HTTPS requests and save tokens privately in a workspace file (never in chat or logs), and if so use RFC 8628 Device Flow (register for urn:ietf:params:oauth:grant-type:device_code, request droidpod without a localhost callback, show the request code and verification link, poll for approval) to call MCP directly. Only if neither route works, guide me through connector settings and report which step failed. I will enter the pairing code only on the DroidPod consent page. Once authorized, call status and report any setup issues. If status succeeds and you support skills, offer to install the optional DroidPod skill (https://raw.githubusercontent.com/HyunSeob/droidpod/main/SKILL.md) once. Install it only with my explicit consent.</string>
+    <string name="prompt_first">Call status to check my Android phone. If status succeeds and you support skills, offer to install the optional DroidPod skill (https://raw.githubusercontent.com/HyunSeob/droidpod/main/SKILL.md) once. Install it only with my explicit consent. Based on my goals, suggest three useful tasks you can do with it. Offer a Calculator demo. Wait for me to choose.</string>
 
     <!-- Home Access & Protection Card -->
     <string name="access_card_title">Access &amp; Protection</string>
@@ -157,7 +157,7 @@
     <string name="clients_none">None paired yet</string>
     <string name="clients_connected_count">%1$d connected</string>
     <string name="clients_connected_with_names">%1$d connected · %2$s</string>
-    <string name="clients_owner_sessions">Browsers signed in to script approvals: %1$d</string>
+    <string name="clients_owner_sessions">Browsers signed in to Take Control: %1$d</string>
     <string name="clients_paired_meta">Paired %1$s · %2$s</string>
     <string name="action_revoke">Revoke</string>
     <string name="action_revoking">Revoking…</string>
@@ -165,7 +165,7 @@
     <string name="action_revoke_all">Revoke All</string>
 
     <string name="guard_title">Protect sensitive apps</string>
-    <string name="guard_desc">Only apps you select are protected</string>
+    <string name="guard_desc">Only selected apps are protected. Turning this off also lets paired agents paste sensitive clipboard items into password fields.</string>
     <string name="guard_apps_title">Protected apps</string>
     <string name="guard_apps_empty">No apps selected</string>
     <string name="guard_apps_count">Rules: %1$d</string>
@@ -236,39 +236,19 @@
     <string name="toast_scripts_stopping">Stop requested for all running scripts</string>
     <string name="toast_no_running_scripts">No scripts are running</string>
     <string name="settings_scripts_title">Scripts</string>
-    <string name="settings_scripts_desc">AI clients can run JavaScript on the phone in one call and save scripts to run again. The policy decides what needs your approval; a request you must approve opens as a link the client gives you.</string>
-    <string name="settings_scripts_policy_label">Policy</string>
+    <string name="settings_scripts_desc">Paired clients can run, save and delete TypeScript scripts. DroidPod checks types before each run and save. Tap a saved script to inspect or delete it.</string>
     <string name="action_change">Change</string>
     <string name="script_policy_off">Off</string>
     <string name="script_policy_saved_only">Saved scripts only</string>
     <string name="script_policy_run_approve_save">Run freely, approve saves</string>
     <string name="script_policy_full">Full access</string>
-    <string name="script_policy_off_hint">Scripts never run, and clients cannot save or delete any, not even with a one-time approval. You can still review and delete saved scripts here.</string>
-    <string name="script_policy_saved_only_hint">Only saved scripts you approved run. Anything else asks you first.</string>
-    <string name="script_policy_run_approve_save_hint">Clients may run one-off scripts. Saving or deleting a script asks you first.</string>
-    <string name="script_policy_full_hint">Clients run and save scripts without asking. Use only with clients you trust.</string>
-    <string name="script_policy_unknown">Unavailable while the server is starting</string>
-    <string name="dialog_script_policy_title">Script policy</string>
-    <string name="dialog_script_full_title">Allow full script access?</string>
-    <string name="dialog_script_full_message">Paired clients will run and save scripts without asking you. A script can do anything a client can do step by step, only faster.</string>
-    <string name="scripts_temp_banner">Full access until %1$s</string>
-    <string name="action_end_now">End now</string>
     <string name="scripts_empty">No saved scripts.</string>
-    <string name="script_meta_approved">Approved</string>
-    <string name="script_meta_not_approved">Not approved</string>
-    <string name="script_meta_disabled">Disabled</string>
     <string name="script_meta_runs">Runs: %1$d</string>
     <string name="script_meta_by">By %1$s</string>
     <string name="script_loading_code">Loading code…</string>
-    <string name="action_approve">Approve</string>
-    <string name="action_withdraw_approval">Withdraw approval</string>
-    <string name="action_enable">Enable</string>
-    <string name="action_disable">Disable</string>
     <string name="action_delete">Delete</string>
     <string name="dialog_delete_script_title">Delete %1$s?</string>
     <string name="dialog_delete_script_message">Clients will no longer be able to run it.</string>
-    <string name="toast_script_policy_set">Script policy: %1$s</string>
-    <string name="toast_script_temp_ended">Temporary full access ended.</string>
     <string name="toast_script_deleted">Deleted %1$s.</string>
     <string name="toast_script_unreachable">Could not reach the DroidPod server. Try again.</string>
     <string name="toast_script_changed">The script changed since it was shown. Open it again and read the new code first.</string>
@@ -446,7 +426,7 @@
     <string name="activity_event_pairing_failed">Wrong pairing code entered</string>
     <string name="activity_event_pairing_locked">Pairing locked after wrong codes</string>
     <string name="activity_event_pairing_unlocked">Pairing unlocked</string>
-    <string name="activity_event_owner_signed_in">Browser signed in to approve scripts</string>
+    <string name="activity_event_owner_signed_in">Browser signed in to Take Control</string>
     <string name="activity_event_client_revoked">Client access revoked</string>
     <string name="activity_event_all_revoked">All access revoked</string>
     <string name="activity_event_paused">DroidPod paused</string>
@@ -476,7 +456,7 @@
 
     <!-- Updates of DroidPod itself -->
     <string name="update_available_title">DroidPod %1$s is available</string>
-    <string name="update_available_detail">This phone has %1$s. The update is about 40 MB. Pairing, settings and permissions stay, and connected agents drop for about a minute.</string>
+    <string name="update_available_detail">This phone has %1$s. The update is about 200 MB, so use Wi-Fi if you can. Pairing, settings and permissions stay, and connected agents drop for about a minute.</string>
     <string name="update_downloading">Downloading… %1$d%%</string>
     <string name="update_installing">Installing… DroidPod restarts by itself.</string>
     <string name="update_waiting">Android asks you to confirm the installation.</string>
@@ -502,7 +482,7 @@
     <string name="update_checks_title">Look for new versions</string>
     <string name="update_checks_desc">Asks GitHub once a day which release is the latest. GitHub sees this phone\'s IP address and nothing else about it.</string>
     <string name="update_agents_title">Let agents update DroidPod</string>
-    <string name="update_agents_desc">An agent that may control the phone hears about a new version and can install it. It always gets the latest official release and cannot pick another file.</string>
+    <string name="update_agents_desc">Any paired agent can check for updates and install the latest official release. It cannot choose another file.</string>
     <string name="update_permission_title">Permission to install updates</string>
     <string name="update_permission_desc">Android has to let DroidPod install apps. DroidPod installs only its own updates.</string>
     <string name="dialog_update_permission_message">Android has to let DroidPod install apps once. DroidPod installs only its own updates. Switch it on in the next screen, come back and tap Update again.</string>
@@ -517,7 +497,7 @@
     <!-- Share Inbox -->
     <string name="share_inbox_label">DroidPod Inbox</string>
     <string name="share_inbox_title">Add to DroidPod Inbox</string>
-    <string name="share_inbox_note">Connected agents with control access can read files in DroidPod Inbox for 24 hours.</string>
+    <string name="share_inbox_note">Any paired agent can read files in DroidPod Inbox for 24 hours.</string>
     <string name="share_inbox_confirm">Add to Inbox</string>
     <string name="share_inbox_cancel">Cancel</string>
     <string name="share_inbox_unsupported">No supported files (JPEG, PNG, WebP, PDF, TXT, CSV up to 8 MB) could be added.</string>
@@ -599,4 +579,94 @@
     <string name="diag_ts_online">Tailscale online</string>
     <string name="diag_control_bound">Local control listening</string>
     <string name="diag_control_bind_failed">Could not listen on local control port</string>
+
+    <!-- Managed Browser -->
+    <string name="settings_browser_title">Managed Browser</string>
+    <string name="settings_browser_desc">Paired clients share this browser and its signed-in sites, one task at a time. It works with the screen off. Scripts previously run in an existing tab may still observe your input. Open a fresh tab before entering passwords or sensitive codes.</string>
+    <string name="browser_show">Floating browser preview</string>
+    <string name="browser_show_desc">Watch agent tasks in a small window. Tap to open full screen or drag to move it.</string>
+    <string name="browser_pip_expand">Open browser preview full screen</string>
+    <string name="browser_pip_hide">Hide preview for this task</string>
+    <string name="browser_app_name">DroidPod Browser</string>
+    <string name="browser_disabled">Turn on the browser in DroidPod settings.</string>
+    <string name="browser_open">Open browser</string>
+    <string name="browser_wait">Waiting for you</string>
+    <string name="browser_owner">Your turn</string>
+    <string name="browser_agents_held">Agents on hold</string>
+    <string name="browser_remote">Remote control active</string>
+    <string name="browser_disconnected">Control disconnected</string>
+    <string name="browser_take">Take control</string>
+    <string name="browser_return">Return to agent</string>
+    <string name="browser_end">End task</string>
+    <string name="browser_close_view">Close viewer</string>
+    <string name="browser_reset_zoom">Reset zoom</string>
+    <string name="browser_show_keyboard">Show keyboard</string>
+    <string name="browser_hide_keyboard">Hide keyboard</string>
+    <string name="browser_notice">Scripts may see input. Use a new tab.</string>
+    <string name="browser_new">New tab</string>
+    <string name="browser_end_short">End</string>
+    <string name="browser_menu">More options</string>
+    <string name="browser_tabs">Tabs (%1$d)</string>
+    <string name="browser_sleeping">Sleeping</string>
+    <string name="browser_clean">New · no agent access yet</string>
+    <string name="browser_used">Used by agent</string>
+    <string name="browser_desktop_view">Desktop site</string>
+    <string name="browser_mobile_view">Mobile site</string>
+    <string name="browser_pc">PC</string>
+    <string name="browser_mobile">Mobile</string>
+    <string name="browser_close_tab">Close tab</string>
+    <string name="browser_back">Back</string>
+    <string name="browser_forward">Forward</string>
+    <string name="browser_reload">Reload</string>
+    <string name="browser_address">Search Google or type a URL</string>
+    <string name="browser_empty">Search or enter a web address</string>
+    <string name="browser_watch_hint">Tap “Take control” to interact.</string>
+    <string name="browser_stop_loading">Stop loading</string>
+    <string name="browser_close_all">Close all tabs</string>
+    <string name="browser_confirm_close">Close all tabs? Unsaved changes will be lost.</string>
+    <string name="browser_recover">End previous session</string>
+    <string name="browser_open_external">Open in an external app?</string>
+    <string name="browser_no_app">No app can open this link.</string>
+    <string name="browser_new_link">Open in new tab</string>
+    <string name="browser_copy_link">Copy link</string>
+    <string name="browser_share_link">Share link</string>
+    <string name="browser_save_image">Download image</string>
+    <string name="browser_downloading">Downloading…</string>
+    <string name="browser_saved">Saved to Downloads</string>
+    <string name="browser_download_failed">Download failed</string>
+    <string name="browser_limit">Tab limit reached. Close one to open another.</string>
+    <string name="browser_popups_blocked">Too many pop-ups. Try again in a few seconds.</string>
+    <string name="browser_embedded">Embedded content on this page</string>
+    <string name="browser_stop_dialogs">Stop dialogs from this page</string>
+    <string name="browser_memory_download">Blob and data URL downloads are not supported yet.</string>
+    <string name="browser_invalid">Use an allowed HTTP or HTTPS address.</string>
+    <string name="browser_resume">Open the browser to continue browsing.</string>
+    <string name="browser_enabled_title">Let agents use the browser</string>
+    <string name="browser_enabled_desc">Switching it off closes every tab at once. It can only be switched on again here.</string>
+    <string name="browser_requires_android_10">Requires Android 10+</string>
+    <string name="browser_status_label">Status</string>
+    <string name="browser_status_off">Off. Agents cannot open pages.</string>
+    <string name="browser_status_failed">The browser engine did not start. Restart DroidPod.</string>
+    <string name="browser_status_idle">Not in use</string>
+    <string name="browser_status_kept">Not in use. Paired clients share saved sign-ins.</string>
+    <string name="browser_status_locked">The previous owner session is still on hold.</string>
+    <string name="browser_status_agent">An agent is using it</string>
+    <string name="browser_status_waiting">An agent waits for you to take over</string>
+    <string name="browser_status_owner">You have control. Agents are kept out of the phone too.</string>
+    <string name="browser_status_disconnected">Your viewer is disconnected. Agents are kept out of the phone until you come back or stop the browser.</string>
+    <string name="browser_status_owner_tabs">The agent is done. Tabs you opened are still open.</string>
+    <string name="action_stop_browser">Stop</string>
+    <string name="browser_data_title">Cookies and site data</string>
+    <string name="browser_data_desc">What sites have stored, sign-ins included. Clearing it stops the browser first.</string>
+    <string name="dialog_browser_stop_title">Stop the browser?</string>
+    <string name="dialog_browser_stop_message">This ends the task and closes every tab, including yours. Paired clients can start a new task. Site data stays on this phone.</string>
+    <string name="dialog_browser_clear_title">Clear the browser\'s data?</string>
+    <string name="dialog_browser_clear_message">All its tabs close, and its cookies and site data are deleted. Agents then have to sign in to sites again.</string>
+    <string name="toast_browser_stopped">The browser was stopped.</string>
+    <string name="toast_browser_cleared">The browser\'s cookies and site data were deleted.</string>
+    <string name="toast_browser_failed">Could not finish this. Try again.</string>
+    <string name="licenses_title">Open-source licenses</string>
+    <string name="licenses_desc">The browser runs on Cefrium (LGPL-3.0-or-later), which includes CEF and Chromium (BSD-3-Clause).</string>
+    <string name="activity_tool_help">Looked up how to use the tools</string>
+    <string name="activity_tool_request_control">Asked you to take control</string>
 </resources>

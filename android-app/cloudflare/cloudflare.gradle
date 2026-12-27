@@ -1,0 +1,14 @@
+// The fork's texts and package name, applied by the last line of ../build.gradle.
+//
+// The unit tests get the added texts only. Upstream's tests thus see upstream's
+// texts and package name, and golden/ stays as upstream recorded it.
+def forTests = gradle.startParameter.taskNames.any { it.contains('UnitTest') }
+
+android {
+    sourceSets.main.res.srcDirs += file('cloudflare/res')
+    if (!forTests) {
+        defaultConfig.applicationId = 'com.ouor.droidpod'
+        // A build type's resources win over those of main.
+        sourceSets.release.res.srcDirs = [file('cloudflare/overrides')]
+    }
+}

@@ -179,8 +179,8 @@ jobs:
     if: needs.plan.outputs.release == 'true'
     runs-on: ubuntu-latest
     env:
-      # Optional. Without it the release ships debug-signed APKs, named so.
-      ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+      # Gradle retries transient repository errors (including HTTP 429) after 10s and 20s.
+      GRADLE_OPTS: -Dorg.gradle.internal.repository.initial.backoff=10000
     steps:
       - uses: actions/checkout@v7
         with:
@@ -236,12 +236,14 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "25"
           cache: maven
           cache-dependency-path: android-app/test-robolectric/pom.xml
 
       - name: Test app code on the JVM
         run: ./android-app/test.sh
+
+      - uses: gradle/actions/setup-gradle@v6
 
       - uses: android-actions/setup-android@v4
         with:
@@ -250,45 +252,46 @@ jobs:
       - name: Test app screens and services on the JVM
         run: ./android-app/test-robolectric.sh
 
-      - name: Decode the release keystore
-        if: env.ANDROID_KEYSTORE_B64 != ''
+      # Gradle runs other people's plugins, so nothing of the signing key is
+      # here yet: neither the file nor a password.
+      - name: Build unsigned APKs (arm64-v8a, armeabi-v7a and x86_64)
         run: |
-          printf '%s' "$ANDROID_KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/release.keystore"
-          echo "KEYSTORE_PATH=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+          set -euo pipefail
+          mkdir -p unsigned
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            mv "tsfunnel/libtsfunnel-$abi.so" tsfunnel/libtsfunnel.so
+            SIGN=no TARGET_ABI="$abi" ./android-app/build.sh
+            mv android-app/build/outputs/apk/release/droidpod-release-unsigned.apk "unsigned/$abi.apk"
+          done
+          rm -f tsfunnel/libtsfunnel.so
 
-      - name: Build APKs (arm64-v8a, armeabi-v7a and x86_64)
+      # The only step that has the key.
+      - name: Sign the APKs
+        id: sign
         env:
+          # Optional. Without it the release ships debug-signed APKs, named so.
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
           KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
           TAG: ${{ needs.plan.outputs.tag }}
         run: |
           set -euo pipefail
-          mkdir -p dist
-          if [ -n "${KEYSTORE_PATH:-}" ]; then
-            apk_arm64="droidpod-${TAG}.apk"
-            apk_arm32="droidpod-${TAG}-armeabi-v7a.apk"
-            apk_x86_64="droidpod-${TAG}-x86_64.apk"
-          else
-            apk_arm64="droidpod-${TAG}-debug.apk"
-            apk_arm32="droidpod-${TAG}-armeabi-v7a-debug.apk"
-            apk_x86_64="droidpod-${TAG}-x86_64-debug.apk"
+          suffix="-debug"
+          if [ -n "$ANDROID_KEYSTORE_B64" ]; then
+            suffix=""
+            export KEYSTORE_PATH="$RUNNER_TEMP/release.keystore"
+            trap 'rm -f "$KEYSTORE_PATH"' EXIT
+            (umask 077 && printf '%s' "$ANDROID_KEYSTORE_B64" | base64 --decode > "$KEYSTORE_PATH")
           fi
-
-          cp tsfunnel/libtsfunnel-arm64-v8a.so tsfunnel/libtsfunnel.so
-          TARGET_ABI=arm64-v8a ./android-app/build.sh
-          cp android-app/build/droidpod.apk "dist/$apk_arm64"
-
-          cp tsfunnel/libtsfunnel-armeabi-v7a.so tsfunnel/libtsfunnel.so
-          TARGET_ABI=armeabi-v7a ./android-app/build.sh
-          cp android-app/build/droidpod.apk "dist/$apk_arm32"
-
-          cp tsfunnel/libtsfunnel-x86_64.so tsfunnel/libtsfunnel.so
-          TARGET_ABI=x86_64 ./android-app/build.sh
-          cp android-app/build/droidpod.apk "dist/$apk_x86_64"
-
-          rm -f tsfunnel/libtsfunnel.so tsfunnel/libtsfunnel-arm64-v8a.so \
-            tsfunnel/libtsfunnel-armeabi-v7a.so tsfunnel/libtsfunnel-x86_64.so
+          unset ANDROID_KEYSTORE_B64
+          mkdir -p dist
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            name="droidpod-${TAG}"
+            if [ "$abi" != arm64-v8a ]; then name="$name-$abi"; fi
+            ./android-app/sign.sh "unsigned/$abi.apk" "dist/$name$suffix.apk"
+          done
+          echo "suffix=$suffix" >> "$GITHUB_OUTPUT"
 
       - name: Remove the keystore
         if: always()
@@ -298,17 +301,15 @@ jobs:
         id: assets
         env:
           TAG: ${{ needs.plan.outputs.tag }}
+          SUFFIX: ${{ steps.sign.outputs.suffix }}
         run: |
           set -euo pipefail
-          if [ -n "${KEYSTORE_PATH:-}" ]; then
-            apk_arm64="droidpod-${TAG}.apk"
-            apk_arm32="droidpod-${TAG}-armeabi-v7a.apk"
-            apk_x86_64="droidpod-${TAG}-x86_64.apk"
+          apk_arm64="droidpod-${TAG}${SUFFIX}.apk"
+          apk_arm32="droidpod-${TAG}-armeabi-v7a${SUFFIX}.apk"
+          apk_x86_64="droidpod-${TAG}-x86_64${SUFFIX}.apk"
+          if [ -z "$SUFFIX" ]; then
             note="Signed with the project's release key."
           else
-            apk_arm64="droidpod-${TAG}-debug.apk"
-            apk_arm32="droidpod-${TAG}-armeabi-v7a-debug.apk"
-            apk_x86_64="droidpod-${TAG}-x86_64-debug.apk"
             note="**Debug-signed build.** No release keystore is configured for this repository, so these APKs are signed with a throwaway key: they cannot be installed over a build signed with another key, and the next release will not install over them without uninstalling first."
           fi
 
@@ -317,17 +318,7 @@ jobs:
             "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk_path"
             "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$apk_path" \
               | grep -Fx "native-code: '$abi'"
-            python3 -c '
-          import sys, zipfile
-          apk_path, abi = sys.argv[1], sys.argv[2]
-          with zipfile.ZipFile(apk_path) as z:
-              libs = [n for n in z.namelist() if n.startswith("lib/") and n.endswith(".so")]
-              expected = f"lib/{abi}/libtsfunnel.so"
-              assert libs == [expected], f"expected only {[expected]}, got {libs}"
-              info = z.getinfo(expected)
-              assert info.compress_type == zipfile.ZIP_STORED, f"expected stored, got {info.compress_type}"
-              assert info.file_size > 0
-          ' "$apk_path" "$abi"
+            python3 scripts/check-apk.py "$apk_path" "$abi"
           }
 
           verify_apk "dist/$apk_arm64" "arm64-v8a"

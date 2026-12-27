@@ -18,6 +18,7 @@ ScrollView
               Text "Live · Public Funnel" color=#FF56D364 size=16
             Text "No clients paired yet · TLS active" color=#FF9AA4B0 size=13 top=3
           Button "Pause" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
+        Button "Open browser" color=#FFFFFFFF size=13 highlighted bg=#FF1F7A31 pad=14,0,14,0 top=12 tappable
         LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=14
           LinearLayout
             Text "Pairing code" color=#FF9AA4B0 size=13
@@ -47,7 +48,7 @@ ScrollView
           LinearLayout top=14
             LinearLayout
               Text "Protect sensitive apps" color=#FFF1F3F5 size=14
-              Text "Only apps you select are protected" color=#FF9AA4B0 size=12 top=2
+              Text "Only selected apps are protected. Turning this off also lets paired agents paste sensitive clipboard items into password fields." color=#FF9AA4B0 size=12 top=2
             Switch "" color=#FFFFFFFF size=14 on desc="Protect sensitive apps"
           LinearLayout top=10
             LinearLayout
@@ -74,19 +75,19 @@ ScrollView
 > state: 99.0.0 is out
   state updateLatest: "" -> "99.0.0"
 == announced on Home (changes)
-            Button "Pause" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
+          Button "Open browser" color=#FFFFFFFF size=13 highlighted bg=#FF1F7A31 pad=14,0,14,0 top=12 tappable
 +         LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=12
 +           LinearLayout
 +             LinearLayout
 +               Text "DroidPod 99.0.0 is available" color=#FFF1F3F5 size=14
-+               Text "This phone has <version>. The update is about 40 MB. Pairing, settings and permissions stay, and connected agents drop for about a minute." color=#FF9AA4B0 size=12 top=2
++               Text "This phone has <version>. The update is about 200 MB, so use Wi-Fi if you can. Pairing, settings and permissions stay, and connected agents drop for about a minute." color=#FF9AA4B0 size=12 top=2
 +             Button "Update" color=#FFFFFFFF size=13 highlighted bg=#FF1F7A31 pad=14,0,14,0 tappable
 > state: downloading
   state updatePhase: "idle" -> "downloading"
   state updatePercent: 0 -> 42
 == nothing to tap while it runs (changes)
                 Text "DroidPod 99.0.0 is available" color=#FFF1F3F5 size=14
--               Text "This phone has <version>. The update is about 40 MB. Pairing, settings and permissions stay, and connected agents drop for about a minute." color=#FF9AA4B0 size=12 top=2
+-               Text "This phone has <version>. The update is about 200 MB, so use Wi-Fi if you can. Pairing, settings and permissions stay, and connected agents drop for about a minute." color=#FF9AA4B0 size=12 top=2
 -             Button "Update" color=#FFFFFFFF size=13 highlighted bg=#FF1F7A31 pad=14,0,14,0 tappable
 +               Text "Downloading… 42%" color=#FF9AA4B0 size=12 top=2
 > state: installing
@@ -127,19 +128,9 @@ ScrollView
 -               Text "Live · Public Funnel" color=#FF56D364 size=16
 -             Text "No clients paired yet · TLS active" color=#FF9AA4B0 size=13 top=3
 -           Button "Pause" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
+-         Button "Open browser" color=#FFFFFFFF size=13 highlighted bg=#FF1F7A31 pad=14,0,14,0 top=12 tappable
 -         LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=12
 -           LinearLayout
--             LinearLayout
--               Text "DroidPod 99.0.0 is available" color=#FFF1F3F5 size=14
--               Text "The downloaded file is not a genuine newer DroidPod, so it was not installed." color=#FFF0B072 size=12 top=2
--             Button "Try again" color=#FFFFFFFF size=13 highlighted bg=#FF1F7A31 pad=14,0,14,0 tappable
--         LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=14
--           LinearLayout
--             Text "Pairing code" color=#FF9AA4B0 size=13
--             Text "Copy" color=#FF6CB6FF size=13 pad=10,8,10,8 tappable
--             Text "New" color=#FF6CB6FF size=13 pad=10,8,2,8 tappable
--           Text "123 456" color=#FFF1F3F5 size=32 top=2
--           Text "Enter this code on the browser consent page when connecting a new client." color=#FF9AA4B0 size=12 top=6
 +         LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18
 +           Text "Network" color=#FFF1F3F5 size=16
 +           LinearLayout bg=#FF141619 stroke=#FF2A3038/1 pad=3,3,3,3 top=12
@@ -147,6 +138,35 @@ ScrollView
 +             Text "Tailnet Only" color=#FF9AA4B0 size=13 plain bg=#00000000 pad=10,10,10,10 tappable
 +           Text "Public Funnel: for Claude, ChatGPT, Meta Muse · Tailnet Only: private to your Tailscale devices" color=#FF9AA4B0 size=12 top=8
 +           Button "Connection diagnostics" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 top=12 tappable
++           View bg=#FF2A3038 top=16
++           Text "Tailscale hostname" color=#FF9AA4B0 size=13 top=14
++           LinearLayout top=8
++             Field "droidpod" hint="" color=#FFF1F3F5 size=14 bg=#FF141619 stroke=#FF353D47/1 pad=12,0,12,0
++             Button "Save & Restart" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
++           View bg=#FF2A3038 top=16
++           LinearLayout top=14
+  ...
+              LinearLayout
+-               Text "DroidPod 99.0.0 is available" color=#FFF1F3F5 size=14
+-               Text "The downloaded file is not a genuine newer DroidPod, so it was not installed." color=#FFF0B072 size=12 top=2
+-             Button "Try again" color=#FFFFFFFF size=13 highlighted bg=#FF1F7A31 pad=14,0,14,0 tappable
++               Text "Tailscale node" color=#FFF1F3F5 size=14
++               Text "Clears local Tailscale sign-in state and cached certificates to recover from login errors. Permissions, paired clients, saved scripts and recent activity stay saved." color=#FF9AA4B0 size=12 top=2
++             Button "Reset" color=#FFF87171 size=13 bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
+  ...
+          LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=14
+-           LinearLayout
+-             Text "Pairing code" color=#FF9AA4B0 size=13
+-             Text "Copy" color=#FF6CB6FF size=13 pad=10,8,10,8 tappable
+-             Text "New" color=#FF6CB6FF size=13 pad=10,8,2,8 tappable
+-           Text "123 456" color=#FFF1F3F5 size=32 top=2
+-           Text "Enter this code on the browser consent page when connecting a new client." color=#FF9AA4B0 size=12 top=6
++           Text "Display" color=#FFF1F3F5 size=16
++           LinearLayout top=14
++             LinearLayout
++               Text "Keep screen on while controlling" color=#FFF1F3F5 size=14
++               Text "Keeps an unlocked screen on for up to 30 seconds after each control action. Reading does not extend it. Pause releases it immediately." color=#FF9AA4B0 size=12 top=2
++             Switch "" color=#FFFFFFFF size=14 on desc="Keep screen on while controlling"
   ...
             View bg=#FF2A3038 top=16
 -           LinearLayout top=10
@@ -159,35 +179,14 @@ ScrollView
 -             View bg=#FF2A3038 top=16
 -             Text "Paste the setup prompt into Muse, Grok Bot or another agent. If needed, add the MCP URL in connector settings." color=#FF9AA4B0 size=13 top=12
 -             Button "Copy setup prompt" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 top=10 tappable
-+           Text "Tailscale hostname" color=#FF9AA4B0 size=13 top=14
-+           LinearLayout top=8
-+             Field "droidpod" hint="" color=#FFF1F3F5 size=14 bg=#FF141619 stroke=#FF353D47/1 pad=12,0,12,0
-+             Button "Save & Restart" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
-+           View bg=#FF2A3038 top=16
-+           LinearLayout top=14
-+             LinearLayout
-+               Text "Tailscale node" color=#FFF1F3F5 size=14
-+               Text "Clears local Tailscale sign-in state and cached certificates to recover from login errors. Permissions, paired clients, saved scripts and recent activity stay saved." color=#FF9AA4B0 size=12 top=2
-+             Button "Reset" color=#FFF87171 size=13 bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
-  ...
-          LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=14
+-         LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=14
 -           Text "Access & Protection" color=#FFF1F3F5 size=16
-+           Text "Display" color=#FFF1F3F5 size=16
   ...
               LinearLayout
 -               Text "Connected clients" color=#FFF1F3F5 size=14
 -               Text "None paired yet" color=#FF9AA4B0 size=13 top=2
 -             Button "Revoke All" color=#FFF87171 size=13 bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 disabled alpha=0.4 tappable
 -           View bg=#FF2A3038 top=14
-+               Text "Keep screen on while controlling" color=#FFF1F3F5 size=14
-+               Text "Keeps an unlocked screen on for up to 30 seconds after each control action. Reading does not extend it. Pause releases it immediately." color=#FF9AA4B0 size=12 top=2
-+             Switch "" color=#FFFFFFFF size=14 on desc="Keep screen on while controlling"
-+           View bg=#FF2A3038 top=16
-  ...
-              LinearLayout
--               Text "Protect sensitive apps" color=#FFF1F3F5 size=14
--               Text "Only apps you select are protected" color=#FF9AA4B0 size=12 top=2
--             Switch "" color=#FFFFFFFF size=14 on desc="Protect sensitive apps"
 +               Text "AMOLED black screen" color=#FFF1F3F5 size=14
 +               Text "Remote control continues until the screen sleeps. Double-tap to exit. Press Volume Down twice to pause access while the screen is black." color=#FF9AA4B0 size=12 top=2
 +             Button "Start" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
@@ -203,33 +202,52 @@ ScrollView
 +           Text "Apps filter (optional)" color=#FF9AA4B0 size=13 top=12
 +           Field "" hint="com.whatsapp, com.kakao.talk" color=#FFF1F3F5 size=14 bg=#FF141619 stroke=#FF353D47/1 pad=12,0,12,0 top=6
 +           Text "Leave blank to send every app allowed by Sensitive App Guard." color=#FF9AA4B0 size=12 top=6
-+           LinearLayout top=14
+  ...
+            LinearLayout top=14
 +             Button "Save" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
 +             Button "Send Test" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
 +           Text "Off. Add a URL to push new notifications as they arrive." color=#FF9AA4B0 size=12 top=10
 +         LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=14
-+           LinearLayout
-+             Text "Scripts" color=#FFF1F3F5 size=16
-+             Text "" color=#FF56D364 size=12
-+           Text "AI clients can run JavaScript on the phone in one call and save scripts to run again. The policy decides what needs your approval; a request you must approve opens as a link the client gives you." color=#FF9AA4B0 size=12 top=4
++           Text "Managed Browser" color=#FFF1F3F5 size=16
++           Text "Paired clients share this browser and its signed-in sites, one task at a time. It works with the screen off. Scripts previously run in an existing tab may still observe your input. Open a fresh tab before entering passwords or sensitive codes." color=#FF9AA4B0 size=12 top=4
++           LinearLayout top=14
+  ...
+              LinearLayout
+-               Text "Protect sensitive apps" color=#FFF1F3F5 size=14
+-               Text "Only selected apps are protected. Turning this off also lets paired agents paste sensitive clipboard items into password fields." color=#FF9AA4B0 size=12 top=2
+-             Switch "" color=#FFFFFFFF size=14 on desc="Protect sensitive apps"
++               Text "Let agents use the browser" color=#FFF1F3F5 size=14
++               Text "Switching it off closes every tab at once. It can only be switched on again here." color=#FF9AA4B0 size=12 top=2
++             Switch "" color=#FFFFFFFF size=14 on desc="Let agents use the browser"
   ...
               LinearLayout
 -               Text "Protected apps" color=#FFF1F3F5 size=14
 -               Text "No apps selected" color=#FF9AA4B0 size=12 top=2
 -             Text "Change" color=#FF6CB6FF size=13 pad=10,8,2,8 tappable
--           View bg=#FF2A3038 top=14
-+               Text "Policy" color=#FFF1F3F5 size=14
-+               Text "Unavailable while the server is starting" color=#FF9AA4B0 size=12 top=2
-+             Text "Change" color=#FF56D364 size=13 pad=10,8,2,8 disabled alpha=0.4 tappable
-+           Text "" color=#FF8B96A3 size=12 top=2
-+           Text "Stop all running scripts" color=#FFF0B072 size=13 pad=10,8,2,8 top=6 disabled alpha=0.4 tappable
-+         LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=14
-+           Text "Updates" color=#FFF1F3F5 size=16
++               Text "Floating browser preview" color=#FFF1F3F5 size=14
++               Text "Watch agent tasks in a small window. Tap to open full screen or drag to move it." color=#FF9AA4B0 size=12 top=2
++             Switch "" color=#FFFFFFFF size=14 on desc="Floating browser preview"
++           Button "Open browser" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 top=10 tappable
++           LinearLayout top=14
++             LinearLayout
++               Text "Status" color=#FFF1F3F5 size=14
++               Text "Not in use" color=#FF9AA4B0 size=12 top=2
   ...
               LinearLayout
 -               Text "Control indicator" color=#FFF1F3F5 size=14
 -               Text "Shows a glowing screen border, a status label, and a cursor that glides to each tap and swipe while an agent is in control. Inputs wait up to 0.3 s for the cursor." color=#FF9AA4B0 size=12 top=2
 -             Switch "" color=#FFFFFFFF size=14 on desc="Control indicator"
++               Text "Open-source licenses" color=#FFF1F3F5 size=14
++               Text "The browser runs on Cefrium (LGPL-3.0-or-later), which includes CEF and Chromium (BSD-3-Clause)." color=#FF9AA4B0 size=12 top=2
++             Text "View" color=#FF56D364 size=13 pad=10,8,2,8 tappable
++         LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=14
++           Text "Scripts" color=#FFF1F3F5 size=16
++           Text "Paired clients can run, save and delete TypeScript scripts. DroidPod checks types before each run and save. Tap a saved script to inspect or delete it." color=#FF9AA4B0 size=12 top=4
++           Text "Stop all running scripts" color=#FFF0B072 size=13 pad=10,8,2,8 top=6 disabled alpha=0.4 tappable
++         LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=14
++           Text "Updates" color=#FFF1F3F5 size=16
++           LinearLayout top=14
++             LinearLayout
 +               Text "DroidPod version" color=#FFF1F3F5 size=14
 +               Text "DroidPod 99.0.0 is available\nThe downloaded file is not a genuine newer DroidPod, so it was not installed." color=#FFF0B072 size=12 top=2
 +             Button "Try again" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
@@ -248,7 +266,7 @@ ScrollView
 -               Text "Press Volume Down twice within 0.4 seconds to pause remote access. Volume still changes. Other keys are ignored. The shortcut may not work with the screen off." color=#FF9AA4B0 size=12 top=2
 -             Switch "" color=#FFFFFFFF size=14 off desc="Volume Down pause"
 +               Text "Let agents update DroidPod" color=#FFF1F3F5 size=14
-+               Text "An agent that may control the phone hears about a new version and can install it. It always gets the latest official release and cannot pick another file." color=#FF9AA4B0 size=12 top=2
++               Text "Any paired agent can check for updates and install the latest official release. It cannot choose another file." color=#FF9AA4B0 size=12 top=2
 +             Switch "" color=#FFFFFFFF size=14 on desc="Let agents update DroidPod"
 +         LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=14
 +           LinearLayout tappable

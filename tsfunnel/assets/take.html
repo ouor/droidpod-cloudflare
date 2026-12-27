@@ -29,18 +29,43 @@
   <div id="ready" hidden>
     <div id="start">
       <div id="request" hidden><span>{{.T "label_client"}}</span> <bdi id="client"></bdi></div>
-      <p>{{.T "take_privacy"}}</p>
+      <bdi id="site" dir="ltr" hidden></bdi>
+      <p id="privacy">{{.T "take_privacy"}}</p>
       <button id="claim" class="primary">{{.T "take_claim"}}</button>
+      <button id="chooseBrowser" hidden>{{.T "take_browser_choose"}}</button>
+      <button id="decline" hidden>{{.T "take_browser_decline"}}</button>
+      <button id="recover" hidden>{{.T "take_browser_end"}}</button>
     </div>
     <details id="setup"><summary id="setupTitle">{{.T "take_setup"}}</summary>
       <p>{{.T "take_pc"}}</p>
       <button id="register">{{.T "take_register"}}</button>
     </details>
+    <button id="signout">{{.T "take_signout"}}</button>
   </div>
   <button id="retry" hidden>{{.T "take_again"}}</button>
   <a id="direct" href="/take" hidden>{{.T "take_direct"}}</a>
 </main>
 <main id="viewer" hidden>
+  <div id="browserBar" hidden>
+    <div class="identity"><bdi id="origin" dir="ltr"></bdi><span id="connection" role="status"></span>
+      <select id="tabRange" aria-label="{{.T "take_browser_tabs"}}" hidden></select>
+    </div>
+    <div class="decisions">
+      <button id="giveBack"></button>
+      <button id="endTask">{{.T "take_browser_end"}}</button>
+    </div>
+    <div class="tabs">
+      <button id="webBack">{{.T "take_back"}}</button>
+      <button id="reload">{{.T "take_browser_reload"}}</button>
+      <select id="tabs" aria-label="{{.T "take_browser_tabs"}}"></select>
+      <button id="closeTab" aria-label="{{.T "take_browser_close"}}" title="{{.T "take_browser_close"}}">×</button>
+      <button id="newTab">{{.T "take_browser_open"}}</button>
+    </div>
+    <form id="openTab" hidden autocomplete="off">
+      <input type="text" required id="address" autocapitalize="none" spellcheck="false" inputmode="url" placeholder="https://" aria-label="{{.T "take_browser_address"}}">
+      <button type="submit">{{.T "take_browser_open"}}</button>
+    </form>
+  </div>
   <div id="area">
     <div id="workspace">
       <div id="stage">
@@ -60,9 +85,9 @@
           <span id="releaseLabel"></span>
         </button>
         <div id="nav">
-          <button data-action="back" aria-label="{{.T "take_back"}}" title="{{.T "take_back"}}"><svg viewBox="0 0 24 24"><path d="M18 4 5 12l13 8Z"/></svg></button>
-          <button data-action="home" aria-label="{{.T "take_home"}}" title="{{.T "take_home"}}"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg></button>
-          <button data-action="recents" aria-label="{{.T "take_recents"}}" title="{{.T "take_recents"}}"><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/></svg></button>
+          <button id="back" data-action="back" aria-label="{{.T "take_back"}}" title="{{.T "take_back"}}"><svg viewBox="0 0 24 24"><path d="M18 4 5 12l13 8Z"/></svg></button>
+          <button id="home" data-action="home" aria-label="{{.T "take_home"}}" title="{{.T "take_home"}}"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg></button>
+          <button id="recents" data-action="recents" aria-label="{{.T "take_recents"}}" title="{{.T "take_recents"}}"><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/></svg></button>
           <button id="zoom" aria-label="{{.T "take_zoom"}}" title="{{.T "take_zoom"}}">1×</button>
           <button id="keyboard" aria-label="{{.T "take_keyboard"}}" title="{{.T "take_keyboard"}}" aria-expanded="false" aria-controls="editor"><svg viewBox="0 0 24 24"><rect x="1" y="5" width="22" height="14" rx="2"/><path d="M5 9h.1M9 9h.1M13 9h.1M17 9h.1M7 12h.1M11 12h.1M15 12h.1M8 15h8"/></svg></button>
         </div>
@@ -70,7 +95,7 @@
     </div>
   </div>
   <div id="editor" hidden>
-    <label for="draft">{{.T "take_text"}}</label>
+    <label id="textPrompt" for="draft">{{.T "take_text"}}</label>
     <div><textarea id="draft" rows="2" maxlength="4096" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
     <button id="send">{{.T "take_send"}}</button></div>
   </div>

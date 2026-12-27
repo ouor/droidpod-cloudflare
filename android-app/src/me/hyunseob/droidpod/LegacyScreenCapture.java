@@ -116,6 +116,7 @@ final class LegacyScreenCapture {
             // can never disagree with the real state (review item 3).
             BridgeState.update(bs -> bs.legacyConsentPending = true);
         }
+        BrowserDisplay.refresh();
         return gen;
     }
 
@@ -127,6 +128,7 @@ final class LegacyScreenCapture {
             consentGeneration = 0;
             BridgeState.update(bs -> bs.legacyConsentPending = false);
         }
+        BrowserDisplay.refresh();
     }
 
     /**
@@ -143,6 +145,7 @@ final class LegacyScreenCapture {
             consentGeneration = 0;
             BridgeState.update(bs -> bs.legacyConsentPending = false);
         }
+        BrowserDisplay.refresh();
         if (resultCode != Activity.RESULT_OK || data == null || Prefs.isPaused(app)) {
             release(app);
             return false;

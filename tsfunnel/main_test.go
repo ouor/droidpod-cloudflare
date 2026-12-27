@@ -509,7 +509,7 @@ func TestTokenRequiresCodeVerifier(t *testing.T) {
 	for _, verifier := range []string{"", testVerifier} {
 		app.mu.Lock()
 		app.authCodes["code-without-challenge"] = AuthCodeRecord{
-			ClientID: clientID, RedirectURI: testRedirect, Scope: "phone:read",
+			ClientID: clientID, RedirectURI: testRedirect,
 			ExpiresAt: app.now().Add(time.Minute).UnixMilli(),
 		}
 		app.mu.Unlock()
@@ -716,7 +716,7 @@ func TestHealthRequiresAuthForPhoneStatus(t *testing.T) {
 	if phone["model"] != "M2102J20SG" {
 		t.Fatalf("authenticated /health missing phone status: %v", authed)
 	}
-	if res, _ := authed["resources"].([]any); len(res) != 2 || res[0] != "droidpod://guide" || res[1] != "droidpod://script-api" {
+	if testJSONV1(authed["resources"]) != testJSONV1(mcpResourceURIs()) {
 		t.Fatalf("authenticated /health missing resources: %v", authed["resources"])
 	}
 }

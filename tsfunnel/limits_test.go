@@ -105,7 +105,7 @@ func TestSlowBodyIsCutOffButSlowToolCallIsNot(t *testing.T) {
 
 	// Slow tool call: the body arrives at once, the phone takes its time.
 	req, _ := http.NewRequest("POST", srv.URL+"/mcp", strings.NewReader(
-		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"phone_status","arguments":{}}}`))
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"status","arguments":{}}}`))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+access)
 	slow, err := http.DefaultClient.Do(req)

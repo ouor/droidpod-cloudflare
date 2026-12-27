@@ -170,6 +170,24 @@ public class TakeControlTest {
         }
     }
 
+    @Test public void idleReturnNeverEndsABrowserHold() throws Exception {
+        installHome();
+        begin();
+        long until = SystemClock.uptimeMillis() + 15000;
+        TakeControl.BrowserHold hold = TakeControl.holdForBrowser(service, until);
+        try {
+            refusal(call("take_idle_end", idleViewer()), "owner_control");
+            assertEquals(0, service.homePresses);
+            assertTrue(call("take_end", viewer()).getBoolean("ok"));
+            assertTrue(TakeControl.browserHeld(service));
+            assertTrue(TakeControl.hideNotification(service, System.currentTimeMillis() + 60000));
+        } finally {
+            TakeControl.undoBrowserHold(service, hold, until);
+        }
+        assertFalse(TakeControl.blocked(service));
+        assertFalse(TakeControl.hideNotification(service, System.currentTimeMillis() + 60000));
+    }
+
     private boolean homeWith(int type, String pkg, Rect bounds) {
         A11y windows = new A11y();
         windows.app("Home", Node.of("test.home", "View", 0, 0, 320, 470));

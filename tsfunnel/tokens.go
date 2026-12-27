@@ -182,16 +182,18 @@ func (a *App) purgeTokensLocked(now time.Time) int {
 	return dropped
 }
 
+// Pairing always grants all tools, regardless of the client’s requested scope.
+const oauthScope = "droidpod"
+
 // issueTokensLocked stores a new access and refresh token for a client and
 // keeps that client within maxTokensPerClient. The caller holds a.mu and
 // saves the state.
-func (a *App) issueTokensLocked(clientID, scope string, now time.Time) (access, refresh string) {
+func (a *App) issueTokensLocked(clientID string, now time.Time) (access, refresh string) {
 	access = "at_" + randomB64(32)
 	refresh = "rt_" + randomB64(32)
 	key := tokenHash(access)
 	a.state.Tokens[key] = TokenRecord{
 		ClientID:         clientID,
-		Scope:            scope,
 		RefreshHash:      tokenHash(refresh),
 		ExpiresAt:        now.Add(accessTokenTTL).UnixMilli(),
 		RefreshExpiresAt: now.Add(refreshTokenTTL).UnixMilli(),
@@ -219,14 +221,14 @@ func (a *App) issueTokensLocked(clientID, scope string, now time.Time) (access, 
 	return access, refresh
 }
 
-func writeTokens(w http.ResponseWriter, access, refresh, scope string) {
+func writeTokens(w http.ResponseWriter, access, refresh string) {
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, map[string]any{
 		"access_token":  access,
 		"token_type":    "Bearer",
 		"expires_in":    int64(accessTokenTTL / time.Second),
 		"refresh_token": refresh,
-		"scope":         scope,
+		"scope":         oauthScope,
 	})
 }
 
@@ -235,6 +237,7 @@ func (a *App) handleToken(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method_not_allowed"})
 		return
 	}
+	gen := a.authGen.Load()
 	if a.isPaused() {
 		oauthError(w, http.StatusServiceUnavailable, "temporarily_unavailable", pausedMessage)
 		return
@@ -247,17 +250,17 @@ func (a *App) handleToken(w http.ResponseWriter, r *http.Request) {
 	form := parseTokenForm(r, raw)
 	switch form.Get("grant_type") {
 	case deviceGrantType:
-		a.exchangeDevice(w, r, form)
+		a.exchangeDevice(w, r, form, gen)
 	case "authorization_code":
-		a.exchangeCode(w, r, form)
+		a.exchangeCode(w, r, form, gen)
 	case "refresh_token":
-		a.exchangeRefresh(w, r, form)
+		a.exchangeRefresh(w, r, form, gen)
 	default:
 		oauthError(w, http.StatusBadRequest, "unsupported_grant_type", "")
 	}
 }
 
-func (a *App) exchangeCode(w http.ResponseWriter, r *http.Request, form url.Values) {
+func (a *App) exchangeCode(w http.ResponseWriter, r *http.Request, form url.Values, gen uint64) {
 	code := form.Get("code")
 	verifier := form.Get("code_verifier")
 	sentID, sentSecret, secretSent := clientCredentials(r, form)
@@ -299,17 +302,21 @@ func (a *App) exchangeCode(w http.ResponseWriter, r *http.Request, form url.Valu
 		oauthError(w, http.StatusBadRequest, "invalid_grant", "PKCE verification failed")
 		return
 	}
-	access, refresh := a.issueTokensLocked(rec.ClientID, rec.Scope, now)
+	if a.isPaused() || gen != a.authGen.Load() {
+		oauthError(w, http.StatusServiceUnavailable, "temporarily_unavailable", "")
+		return
+	}
+	access, refresh := a.issueTokensLocked(rec.ClientID, now)
 	_ = a.saveStateLocked()
 	log.Printf("[OAuth] Issued token for client=%s", rec.ClientID)
-	writeTokens(w, access, refresh, rec.Scope)
+	writeTokens(w, access, refresh)
 }
 
 // exchangeRefresh trades a refresh token for a new access token and a new
 // refresh token. The old refresh token stops working after refreshReuseGrace;
 // the old access token is left to run out by itself, so a client that
 // refreshed in one process does not cut off another that still holds it.
-func (a *App) exchangeRefresh(w http.ResponseWriter, r *http.Request, form url.Values) {
+func (a *App) exchangeRefresh(w http.ResponseWriter, r *http.Request, form url.Values, gen uint64) {
 	rt := form.Get("refresh_token")
 	sentID, sentSecret, secretSent := clientCredentials(r, form)
 	now := a.now()
@@ -339,6 +346,10 @@ func (a *App) exchangeRefresh(w http.ResponseWriter, r *http.Request, form url.V
 		oauthError(w, status, code, problem)
 		return
 	}
+	if a.isPaused() || gen != a.authGen.Load() {
+		oauthError(w, http.StatusServiceUnavailable, "temporarily_unavailable", "")
+		return
+	}
 	// Retire the token that was just used, on every record that carries it:
 	// before rotation each refresh stored the same one again. The time is
 	// set once, so using it again inside the grace does not extend it.
@@ -349,7 +360,7 @@ func (a *App) exchangeRefresh(w http.ResponseWriter, r *http.Request, form url.V
 			a.state.Tokens[tok] = t
 		}
 	}
-	access, refresh := a.issueTokensLocked(matched.ClientID, matched.Scope, now)
+	access, refresh := a.issueTokensLocked(matched.ClientID, now)
 	_ = a.saveStateLocked()
-	writeTokens(w, access, refresh, matched.Scope)
+	writeTokens(w, access, refresh)
 }

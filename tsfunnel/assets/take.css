@@ -204,3 +204,36 @@ dialog p { margin-top: 0 }
 dialog button + button { margin-top: 10px }
 dialog::backdrop { background: #080a0dba }
 #touch { position: absolute; z-index: 1; pointer-events: none; width: 32px; height: 32px; margin: -16px; opacity: 0; border-radius: 50%; background: #81ffaa66; border: 2px solid white }
+
+/* The origin and owner decisions occupy their own row outside the
+   clipped, zoomable page. Only the canvas receives a page transform. */
+#viewer:has(#browserBar:not([hidden])) {
+  position: fixed; inset: 0 0 auto;
+  grid-template-rows: auto minmax(0,1fr) auto;
+}
+#site, #origin {
+  display: block; color: white; font: 600 14px/1.5 ui-monospace, monospace;
+  max-width: 100%; white-space: normal; overflow-wrap: anywhere;
+  word-break: break-word; unicode-bidi: isolate;
+}
+#site { margin-top: 14px }
+#chooseBrowser, #recover, #decline { margin-top: 10px }
+#browserBar { padding: 6px 10px; background: #1c2026; border-bottom: 1px solid #353d47 }
+#browserBar > div, #openTab { display: flex; align-items: center; gap: 6px; margin: 3px 0 }
+#origin { flex: 1; min-width: 0 }
+#connection { max-width: 30%; color: #85e89d; font-size: 12px; text-align: end }
+#tabRange { max-width: 42%; background: #141619; font-variant-numeric: tabular-nums }
+#browserBar button, #tabs, #tabRange, #address {
+  min-height: 38px; width: auto; color: inherit; border: 1px solid #353d47;
+  border-radius: 8px; font: inherit; font-weight: 600; font-size: 14px; padding: 6px 10px;
+}
+#tabs, #address { flex: 1; min-width: 0; font-size: 16px; background: #141619 }
+#browserBar #giveBack { flex: 1; background: #1f6536; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+#browserBar #endTask, #recover { color: #ffaca4; flex: none }
+#browserBar:not([hidden]) + #area #workspace { max-width: none }
+#browserBar:not([hidden]) + #area #linkStats { display: none }
+#browserBar:not([hidden]) + #area #nav { margin: auto; justify-content: center }
+@media (min-width: 840px) {
+  #browserBar { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 0 18px }
+  #browserBar .decisions { max-width: 42vw; grid-area: 1 / 2 / 3 / 3 }
+}

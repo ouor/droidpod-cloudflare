@@ -18,6 +18,7 @@ ScrollView
               Text "Connecting to Tailscale…" color=#FFF1F3F5 size=16
             Text "Starting…" color=#FF9AA4B0 size=13 top=3
           Button "Pause" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
+        Button "Open browser" color=#FFFFFFFF size=13 highlighted bg=#FF1F7A31 pad=14,0,14,0 top=12 tappable
         LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=14
           LinearLayout
             Text "Pairing code" color=#FF9AA4B0 size=13
@@ -42,7 +43,7 @@ ScrollView
           LinearLayout top=14
             LinearLayout
               Text "Protect sensitive apps" color=#FFF1F3F5 size=14
-              Text "Only apps you select are protected" color=#FF9AA4B0 size=12 top=2
+              Text "Only selected apps are protected. Turning this off also lets paired agents paste sensitive clipboard items into password fields." color=#FF9AA4B0 size=12 top=2
             Switch "" color=#FFFFFFFF size=14 on desc="Protect sensitive apps"
           LinearLayout top=10
             LinearLayout
@@ -141,19 +142,19 @@ ScrollView
                 Text "Connected clients" color=#FFF1F3F5 size=14
 -               Text "Checking…" color=#FF9AA4B0 size=13 top=2
 +               Text "None paired yet" color=#FF9AA4B0 size=13 top=2
-> state: no client, but a browser is signed in to the script approval pages
+> state: no client, but a browser is signed in to Take Control
   state ownerSessionCount: -1 -> 1
 == Revoke All is offered for the owner browser (changes)
                 Text "Connected clients" color=#FFF1F3F5 size=14
 -               Text "None paired yet" color=#FF9AA4B0 size=13 top=2
 -             Button "Revoke All" color=#FFF87171 size=13 bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 disabled alpha=0.4 tappable
-+               Text "None paired yet\nBrowsers signed in to script approvals: 1" color=#FF9AA4B0 size=13 top=2
++               Text "None paired yet\nBrowsers signed in to Take Control: 1" color=#FF9AA4B0 size=13 top=2
 +             Button "Revoke All" color=#FFF87171 size=13 bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
 > state: the browser signed out
   state ownerSessionCount: 1 -> 0
 == nothing left to revoke (changes)
                 Text "Connected clients" color=#FFF1F3F5 size=14
--               Text "None paired yet\nBrowsers signed in to script approvals: 1" color=#FF9AA4B0 size=13 top=2
+-               Text "None paired yet\nBrowsers signed in to Take Control: 1" color=#FF9AA4B0 size=13 top=2
 -             Button "Revoke All" color=#FFF87171 size=13 bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
 +               Text "None paired yet" color=#FF9AA4B0 size=13 top=2
 +             Button "Revoke All" color=#FFF87171 size=13 bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 disabled alpha=0.4 tappable

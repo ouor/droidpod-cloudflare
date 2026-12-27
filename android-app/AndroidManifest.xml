@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="me.hyunseob.droidpod"
-    android:versionCode="33"
-    android:versionName="0.14.0">
+    android:versionCode="35"
+    android:versionName="1.1.0">
 
     <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="36" />
 
@@ -30,6 +30,13 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
+    <!-- The managed browser (see me.hyunseob.droidpod.browser): on Android 14 and
+         newer its engine asks the credential manager about every sign-in field that
+         takes passkeys, and without this permission that question ends the whole
+         process, DroidPod's server included. It allows no more than asking: the
+         one to use a passkey for a site is left out (engine-manifest.xml). -->
+    <uses-permission android:name="android.permission.CREDENTIAL_MANAGER_QUERY_CANDIDATE_CREDENTIALS" />
+
     <!-- No backups: the app's data is credentials (node key, token hashes,
          pairing code, webhook secret). allowBackup covers Android 11 and
          older and cloud backup; device-to-device transfer on Android 12+
@@ -56,6 +63,33 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".BrowserLauncherActivity"
+            android:exported="true"
+            android:label="@string/browser_app_name"
+            android:icon="@mipmap/ic_browser"
+            android:roundIcon="@mipmap/ic_browser"
+            android:noHistory="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/SeeThrough">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".BrowserActivity"
+            android:exported="false"
+            android:label="@string/browser_app_name"
+            android:icon="@mipmap/ic_browser"
+            android:roundIcon="@mipmap/ic_browser"
+            android:launchMode="singleTask"
+            android:taskAffinity="me.hyunseob.droidpod.browser"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|uiMode|density|keyboard|keyboardHidden|navigation|fontScale|locale|layoutDirection" />
 
         <!-- Puts away a lock screen that asks for no PIN (see LockScreen). In a
              task of its own, so that opening it never brings MainActivity up. -->

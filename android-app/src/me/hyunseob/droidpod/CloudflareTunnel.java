@@ -24,13 +24,15 @@ final class CloudflareTunnel {
     }
 
     /**
-     * The package name this build is installed under. build.sh renames it, and
+     * The package name this build is installed under. The build renames it, and
      * the guard of DroidPod's own screens compares against it, so it is asked
-     * from Android. No component runs in a process of its own, so the process
-     * has the package's name.
+     * from Android. The app's process has the package's name; those of the
+     * browser engine have a suffix after a colon.
      */
     static String appId() {
-        return Application.getProcessName();
+        String process = Application.getProcessName();
+        int colon = process.indexOf(':');
+        return colon < 0 ? process : process.substring(0, colon);
     }
 
     static boolean hasToken(Context ctx) {

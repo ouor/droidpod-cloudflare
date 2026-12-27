@@ -10,6 +10,8 @@ A spare phone is strongly recommended; see [Security and privacy](security.md).
 
 ### 1. Install the APK
 
+The APK is about 200 MB. Use Wi-Fi and keep at least 500 MB free.
+
 Choose the APK for your Android system from the [latest release](https://github.com/HyunSeob/droidpod/releases/latest).
 Only the latest release receives security fixes.
 
@@ -93,6 +95,10 @@ is unavailable, add the **MCP URL** from the app as a remote MCP server (often c
 
 Menu names move around between app versions; look for "connector" or "remote MCP server".
 
+**Pair only trusted clients.** The single `droidpod` grant covers every tool on
+the phone and in the shared managed browser, including signed-in sites.
+The agent must enforce your instructions about when to act.
+
 The client opens DroidPod's consent page in your browser. Type the **6-digit pairing code** shown in the
 app only after checking the HTTPS host and requested permissions. Tap **Approve and connect**.
 No separate DroidPod account or password is needed.
@@ -106,7 +112,7 @@ instructions. If Meta Muse or another agent says it cannot add an MCP server, as
 same direct HTTPS route. A Client ID comes from OAuth registration. Never enter the phone's pairing
 code in a Client ID or secret field.
 
-If Dots, Pickle or another agent shows a blocked localhost page, ask it to call `phone_status` first.
+If Dots, Pickle or another agent shows a blocked localhost page, ask it to call `status` first.
 If that works, keep the connection. Otherwise, an agent that can make authenticated HTTP requests
 and retain credentials can follow the [Device Flow instructions](agent-setup.md#device-flow-for-direct-http-clients-rfc-8628).
 A built-in connector must implement this grant to use it.
@@ -114,10 +120,8 @@ A built-in connector must implement this grant to use it.
 Open the verification link on the same HTTPS host as the phone’s MCP URL. Match the request code
 (e.g. `ABCD-EFGH-JKLM`) against the one your agent shows. Decline unexpected requests.
 
-Review permissions before entering the **six-digit phone code**. Device Flow defaults to
-`phone:read` when `scope` is omitted. You can narrow `phone:read phone:control` to read-only.
-If you want read-only access but the page offers only control, decline. Ask the client to
-request `phone:read` alone or update DroidPod before pairing again.
+Both pairing methods grant full access. An omitted or older scope does not
+restrict what the paired client can do. Decline if you need read-only access.
 
 Enter the phone code only on the verified page. After approval, return to the agent.
 It checks for a token every five seconds for up to ten minutes. No local callback is needed.
@@ -125,19 +129,25 @@ It checks for a token every five seconds for up to ten minutes. No local callbac
 ### 6. Verify the connection
 
 After pairing, tap **Copy first prompt** and paste it into the paired agent. It asks the agent
-to call `phone_status` and suggest three tasks. After a successful check, agents that support skills
-may offer to install the optional [DroidPod skill](../SKILL.md) for screen navigation, inline
-replies and recovery from interrupted actions. Installation requires your explicit consent.
-You can skip it and still use the phone.
+to call `status` and suggest three tasks. After a successful check, agents that support skills
+may offer the optional [DroidPod skill](../SKILL.md). It covers checked TypeScript on the
+Android phone and managed browser, owner handoff and recovery after interrupted actions.
+Installation and replacement require your explicit consent. You can skip the skill and still use DroidPod.
+
+If you installed a 0.x skill, replace the agent’s local `droidpod/SKILL.md` with the current
+1.0 file. Updating the APK leaves that copy unchanged. For a directory installation,
+copy [references/](../references/) alongside the file as `droidpod/references/`. With only
+the root file, the agent can [request individual guides](tools.md#workflow-guides).
 
 The agent can wake the display on supported
 devices and open a lock screen that needs no PIN, but you must enter a PIN, pattern or password
-yourself. With control access, unlock the phone and ask
+yourself. Unlock the phone and ask
 *"Open Calculator on my phone, calculate 123 × 456 and read back the result."* Expect **56,088**.
 
 ## Next steps
 
-- <a id="take-control"></a>[Take Control](take-control.md) to finish a step yourself from a personal browser.
+- <a id="take-control"></a>[Take Control](take-control.md) to finish a step yourself on the phone or in a personal browser.
+- [Watch the floating browser preview](take-control.md#watch-or-browse-on-the-phone) or browse privately. The managed browser requires Android 10 or later.
 - <a id="if-setup-stalls"></a>[Fix setup or pairing problems](troubleshooting.md#if-setup-stalls).
 - <a id="connection-diagnostics"></a>For a lost connection, check [connection diagnostics](troubleshooting.md#connection-diagnostics)
   before restarting. See also <a id="accessibility-disconnects"></a>[Accessibility disconnects](troubleshooting.md#accessibility-disconnects)
@@ -167,6 +177,12 @@ is a public one.
 
 ## Updating
 
+**Review clients before upgrading to 1.0.** Every existing token gains full access
+on upgrade, including tokens that used to be read-only. Revoke untrusted clients
+first. Both pairing methods grant every tool on the phone and in the shared
+browser, including signed-in sites. The requested OAuth scope does not limit access.
+Choose a client that follows your instructions about when to act.
+
 DroidPod looks for a new release on GitHub once a day. When there is one, a notification and a card on
 **Home** say so, and **Settings → Updates** has a **Check now** button.
 
@@ -180,8 +196,8 @@ DroidPod looks for a new release on GitHub once a day. When there is one, a noti
    On Android 10 and older, tap **Enable screenshots** again: Android ends that consent whenever the app
    restarts.
 
-An agent with control access hears about the new version too and can install it with
-[`phone_update`](tools.md#updating-droidpod). Two switches under **Settings → Updates** turn off the daily
+A paired agent hears about the new version too and can install it with
+[`update`](tools.md#updating-droidpod). Two switches under **Settings → Updates** turn off the daily
 check and updates by agents.
 
 For a manual update, install the matching APK from the [latest release](https://github.com/HyunSeob/droidpod/releases/latest)

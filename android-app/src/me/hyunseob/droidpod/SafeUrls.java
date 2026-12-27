@@ -2,6 +2,7 @@ package me.hyunseob.droidpod;
 
 import java.net.URI;
 import java.util.Locale;
+import me.hyunseob.droidpod.browser.HostNames;
 
 /**
  * Checks on the links the app opens in a browser on the user's behalf. They
@@ -10,6 +11,11 @@ import java.util.Locale;
  */
 final class SafeUrls {
     private SafeUrls() {
+    }
+
+    /** tsnet prints the sign-in link both in its log and in an event for the UI. */
+    static String forLog(String line) {
+        return line.contains("://") ? line.replaceAll("(?i)https?://\\S+", "[url]") : line;
     }
 
     /** An https link on tailscale.com or one of its subdomains, with no user info or port. */
@@ -39,12 +45,12 @@ final class SafeUrls {
 
     /**
      * Whether url points at the same host as ownUrl (DroidPod's own server).
-     * The pages there (consent and script approvals) act for
+     * The pages there (consent and Take Control) act for
      * the phone's owner, so an agent may never open them in the phone's own
-     * browser, where a remembered owner session could approve its own
+     * browser, where a remembered owner session could act on its own
      * requests. Read leniently, the way a browser would: tabs and line breaks
-     * dropped, backslashes taken as slashes, user info, port, case, a
-     * trailing dot and %-escapes in the host ignored.
+     * dropped, backslashes taken as slashes, user info and port ignored, and
+     * the host compared as {@link HostNames} and so the managed browser does.
      */
     static boolean isOwnHost(String url, String ownUrl) {
         String own = hostOf(ownUrl);
@@ -64,7 +70,7 @@ final class SafeUrls {
         String s = sb.toString().trim();
         int scheme = s.indexOf("://");
         String rest;
-        if (scheme >= 0) {
+        if (scheme >= 0 && scheme < firstOf(s, "/?#")) {
             rest = s.substring(scheme + 3);
         } else if (s.startsWith("//")) {
             rest = s.substring(2);
@@ -72,7 +78,9 @@ final class SafeUrls {
             // scheme:opaque (mailto:, a deep link without //): no host part.
             int colon = s.indexOf(':');
             String after = s.substring(colon + 1);
-            if (!after.isEmpty() && Character.isDigit(after.charAt(0))) rest = s; // host:port
+            String name = s.substring(0, colon);
+            if (name.equalsIgnoreCase("http") || name.equalsIgnoreCase("https")) rest = after; // a browser adds the //
+            else if (!after.isEmpty() && Character.isDigit(after.charAt(0))) rest = s; // host:port
             else return "";
         } else {
             rest = s;
@@ -81,17 +89,12 @@ final class SafeUrls {
         String authority = rest.substring(0, firstOf(rest, "/?#"));
         int at = authority.lastIndexOf('@');
         if (at >= 0) authority = authority.substring(at + 1);
-        String host;
         if (authority.startsWith("[")) {
             int end = authority.indexOf(']');
-            host = end < 0 ? authority : authority.substring(0, end + 1);
-        } else {
-            int colon = authority.indexOf(':');
-            host = colon < 0 ? authority : authority.substring(0, colon);
+            return (end < 0 ? authority : authority.substring(0, end + 1)).toLowerCase(Locale.ROOT);
         }
-        host = percentDecode(host).toLowerCase(Locale.ROOT);
-        while (host.endsWith(".")) host = host.substring(0, host.length() - 1);
-        return host;
+        int colon = authority.indexOf(':');
+        return HostNames.comparable(colon < 0 ? authority : authority.substring(0, colon));
     }
 
     private static int firstOf(String s, String chars) {
@@ -101,24 +104,5 @@ final class SafeUrls {
             if (k >= 0 && k < best) best = k;
         }
         return best;
-    }
-
-    private static String percentDecode(String s) {
-        if (s.indexOf('%') < 0) return s;
-        StringBuilder sb = new StringBuilder(s.length());
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            if (c == '%' && i + 2 < s.length()) {
-                int hi = Character.digit(s.charAt(i + 1), 16);
-                int lo = Character.digit(s.charAt(i + 2), 16);
-                if (hi >= 0 && lo >= 0) {
-                    sb.append((char) (hi * 16 + lo));
-                    i += 2;
-                    continue;
-                }
-            }
-            sb.append(c);
-        }
-        return sb.toString();
     }
 }

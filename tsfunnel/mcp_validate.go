@@ -51,6 +51,9 @@ func buildContracts() map[string]argumentContract {
 		}
 		contracts[action] = argumentContract{s, rules}
 	}
+	for action, s := range phoneSchemas {
+		register(action, s)
+	}
 	for _, tool := range mcpTools {
 		name := tool["name"].(string)
 		key := toolActions[name].action
@@ -139,7 +142,7 @@ func checkObject(ctx string, m, s map[string]any) string {
 	if len(unknown) > 0 {
 		slices.Sort(unknown)
 		msg := fmt.Sprintf("Unknown argument for %s: %s.", ctx, strings.Join(unknown, ", "))
-		if ctx == "phone_type" || ctx == "type" {
+		if ctx == "type" {
 			msg += " Put selector keys inside target: {...}."
 		}
 		return msg
@@ -155,9 +158,9 @@ func checkObject(ctx string, m, s map[string]any) string {
 		if msg := checkProperty(path, k, v, props[k].(map[string]any)); msg != "" {
 			if v == nil && !slices.Contains(required, k) {
 				switch path {
-				case "phone_script.timeout_ms", "phone_run_script.timeout_ms":
+				case "run.timeout_ms":
 					return path + " does not accept null. Omit it to run without a deadline."
-				case "phone_script.args", "phone_run_script.args":
+				case "run.args":
 					return msg + " Omit args for an empty object. Null is allowed inside args."
 				}
 				msg += " If unused, omit this key instead of sending null."
@@ -223,6 +226,10 @@ func checkProperty(path, key string, v any, p map[string]any) string {
 			if !resourceText.MatchString(s) {
 				return path + " needs a resource id."
 			}
+		case pagePattern:
+			if !pageLabel.MatchString(s) {
+				return path + " must be a page label such as p1."
+			}
 		case fileIDPattern:
 			if !isValidFileID(s) {
 				return path + " must be a valid file_id."
@@ -262,6 +269,11 @@ func checkProperty(path, key string, v any, p map[string]any) string {
 		}
 		if msg := checkObject(path, obj, p); msg != "" {
 			return msg
+		}
+		if key == "args_schema" {
+			if _, err := parseContract(obj); err != nil {
+				return err.Error()
+			}
 		}
 		if key == "crop" && !screenshotIDCondition.matches(obj) {
 			return path + `.screenshot_id requires coord_space "screenshot".`
@@ -362,7 +374,7 @@ func validateFileWrite(m map[string]any) error {
 			phoneError: phoneError{
 				outcomeNotSent,
 				"file_too_large",
-				fmt.Sprintf("Inline file is %d bytes (limit %d). Upload larger files via POST /files then call phone_files copy.", len(raw), maxInlineFileBytes),
+				fmt.Sprintf("Inline file is %d bytes (limit %d). Upload larger files via POST /files then call files with action copy.", len(raw), maxInlineFileBytes),
 			},
 			Extra: map[string]any{"size_bytes": len(raw), "max_bytes": maxInlineFileBytes},
 		}

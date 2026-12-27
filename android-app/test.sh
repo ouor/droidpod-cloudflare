@@ -10,9 +10,9 @@ PKG="$DIR/src/me/hyunseob/droidpod"
 
 if [ -z "${JAVA_HOME:-}" ] && [ "$(uname -s)" = "Darwin" ]; then
   for candidate in \
-    /opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home \
-    /usr/local/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home \
-    "$(/usr/libexec/java_home -v 17 2>/dev/null || true)"; do
+    /opt/homebrew/opt/openjdk@{17,25}/libexec/openjdk.jdk/Contents/Home \
+    /usr/local/opt/openjdk@{17,25}/libexec/openjdk.jdk/Contents/Home \
+    "$(/usr/libexec/java_home -v 17+ 2>/dev/null || true)"; do
     if [ -n "$candidate" ] && [ -x "$candidate/bin/javac" ]; then
       JAVA_HOME="$candidate"
       break
@@ -24,13 +24,16 @@ if [ -n "${JAVA_HOME:-}" ]; then
   export JAVA_HOME
   export PATH="$JAVA_HOME/bin:$PATH"
 fi
-command -v javac >/dev/null 2>&1 || { echo "javac not found. Install JDK 17 or set JAVA_HOME." >&2; exit 1; }
+command -v javac >/dev/null 2>&1 || { echo "javac not found. Install JDK 17 or newer, or set JAVA_HOME." >&2; exit 1; }
 
 rm -rf "$OUT"
 mkdir -p "$OUT"
 # Only the sources that import nothing from android.* can be listed here.
-javac -encoding UTF-8 -Xlint:-options -d "$OUT" \
+# The language and the library of Java 17, as in the APK, whatever JDK this is.
+javac -encoding UTF-8 --release 17 -Xlint:-options -d "$OUT" \
   "$PKG/Alerts.java" \
+  "$PKG/BrowserAddress.java" \
+  "$PKG/BrowserViewport.java" \
   "$PKG/BridgeState.java" \
   "$PKG/FileRules.java" \
   "$PKG/GuardText.java" \
@@ -47,7 +50,16 @@ javac -encoding UTF-8 -Xlint:-options -d "$OUT" \
   "$PKG/TsEvents.java" \
   "$PKG/UiStrings.java" \
   "$PKG/UpdateRules.java" \
-  $(find "$DIR/test" -name "*.java")
+  "$PKG/browser/BrowserException.java" \
+  "$PKG/browser/BrowserSessionManager.java" \
+  "$PKG/browser/BrowserUrls.java" \
+  "$PKG/browser/DevToolsRules.java" \
+  "$PKG/browser/FramePump.java" \
+  "$PKG/browser/HostNames.java" \
+  "$PKG/browser/PageExpression.java" \
+  "$PKG/browser/ManagedBrowserEngine.java" \
+  "$PKG/browser/UnavailableBrowserEngine.java" \
+  $(find "$DIR/test" "$DIR/test-shared" -name "*.java")
 java -ea -Ddroidpod.res.dir="$DIR/res" -cp "$OUT" me.hyunseob.droidpod.Tests
 
 if command -v go >/dev/null 2>&1; then

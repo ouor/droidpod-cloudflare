@@ -20,7 +20,7 @@ const (
 	maxTokenBody     = 64 << 10
 	maxAuthorizeBody = 64 << 10
 	// maxMCPBody bounds one JSON-RPC request or batch. The largest real
-	// payload is the text of phone_type.
+	// payload is the text of phone.type.
 	maxMCPBody = 1 << 20
 	// publicBodyTimeout is how long a request body may take to arrive.
 	publicBodyTimeout = 30 * time.Second

@@ -43,6 +43,7 @@ type fakeEdge struct {
 	conns  []*http2.ClientConn
 	states []State
 	hosts  []string
+	ended  bool
 }
 
 type fakeRegistration struct{ e *fakeEdge }
@@ -84,6 +85,9 @@ func startEdge(t *testing.T, hostname, config string, h http.Handler, tweak func
 	done := make(chan struct{})
 	go func() { tun.Run(ctx); close(done) }()
 	t.Cleanup(func() {
+		e.mu.Lock()
+		e.ended = true
+		e.mu.Unlock()
 		cancel()
 		select {
 		case <-done:
@@ -156,7 +160,11 @@ func (e *fakeEdge) configure(cc *http2.ClientConn, config string) {
 	var out struct {
 		Version int32 `json:"lastAppliedVersion"`
 	}
-	if json.NewDecoder(resp.Body).Decode(&out) != nil || out.Version != 3 {
+	err = json.NewDecoder(resp.Body).Decode(&out)
+	// The end of a test cuts off an answer that is still on its way.
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if !e.ended && (err != nil || out.Version != 3) {
 		e.t.Errorf("the configuration was not acknowledged: %+v", out)
 	}
 }

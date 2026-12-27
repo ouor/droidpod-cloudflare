@@ -3,6 +3,7 @@ package me.hyunseob.droidpod;
 import android.Manifest;
 import android.app.NotificationManager;
 import android.content.ActivityNotFoundException;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -79,6 +80,7 @@ final class RpcDispatcher {
     private static volatile String screenCaller = "";
 
     private static final class JournalEntry {
+        String caller;
         String tool;
         long ts;
         String outcome = "in_flight";
@@ -116,8 +118,19 @@ final class RpcDispatcher {
 
     private JSONObject dispatchOnce(String action, JSONObject p, long deadline, String callerName, long leaseTtlMs) {
         if (action.startsWith("take_")) {
-            return TakeControl.dispatch(ctx, action, p, deadline, inputLock);
+            boolean begin = "take_begin".equals(action);
+            try {
+                if (begin && !BrowserDisplay.phoneStarted()) return previewBusy();
+                JSONObject result = TakeControl.dispatch(ctx, action, p, deadline, inputLock);
+                if ("take_end".equals(action) && result.optBoolean("ok")) BrowserRpc.phoneControlEnded();
+                return result;
+            } finally {
+                if (begin) BrowserDisplay.phoneFinished();
+            }
         }
+        // Browser calls need no screen lease or input journal. Only the clipboard
+        // read for page.paste takes the phone input lock.
+        if (action.startsWith("browser_")) return BrowserRpc.get(ctx).dispatch(action, p, deadline);
         if ("pairing_code".equals(action)) return dispatchAgent(action, p, deadline, callerName, leaseTtlMs);
         // No agent read or write may straddle a change of owner, including actions
         // outside the screen lease and inputs still running after a client timeout.
@@ -129,20 +142,27 @@ final class RpcDispatcher {
             }
             return BridgeException.guarded("owner_control", "The owner has control.").toJson(true);
         }
+        // Keep the preview out of the way for the entire call, including any attached screenshot.
+        boolean screen = (OVERLAY_ACTIONS.contains(action) || "find".equals(action)) && !InputPauseGuard.blocked(ctx);
         try {
+            if (screen && !BrowserDisplay.phoneStarted()) return previewBusy();
             return dispatchAgent(action, p, deadline, callerName, leaseTtlMs);
         } finally {
+            if (screen) BrowserDisplay.phoneFinished();
             TakeControl.exitAgent();
         }
     }
 
+    private static JSONObject previewBusy() {
+        return BridgeException.notSent("busy", "The browser preview is still closing.").toJson(true);
+    }
+
     private JSONObject dispatchAgent(String action, JSONObject p, long deadline, String callerName, long leaseTtlMs) {
         boolean mutating = MUTATING.contains(action);
-        // phone_files list/get stay behind phone:control (MUTATING contract), but read
-        // files without touching the screen so they never block screen inputs or evict
-        // the 5-entry input journal.
+        // File listing and reads never touch the screen, so they should not
+        // block screen input or evict entries from the five-entry input journal.
         boolean serializeInput = mutating && !isReadOnlyFilesCall(action, p);
-        boolean showOverlay = OVERLAY_ACTIONS.contains(action);
+        boolean showOverlay = usesScreen(action, p);
         PhoneAccessibilityService ax = showOverlay ? PhoneAccessibilityService.instance : null;
         // A read can carry the previous control's full TTL. Never renew from the read path.
         ControlScreenHold hold = ax == null || !serializeInput || leaseTtlMs <= 0
@@ -174,14 +194,10 @@ final class RpcDispatcher {
             return result;
         }
 
-        if (!inputLock.tryLock()) {
-            return BridgeException.notSent("busy",
-                    "Another input (phone_" + busyWith + ") is still running on the phone.").toJson(true);
-        }
-        if (Updater.installing()) {
-            inputLock.unlock();
-            return BridgeException.notSent(UpdateRules.RUNNING,
-                    "DroidPod is installing an update and is about to restart.").toJson(true);
+        try {
+            beginInput();
+        } catch (BridgeException e) {
+            return e.toJson(true);
         }
         JournalEntry entry = journalBegin(action, p);
         JSONObject result = null;
@@ -198,11 +214,16 @@ final class RpcDispatcher {
             try {
                 result = dispatchInner(action, p, deadline);
             } catch (BridgeException e) {
-                result = failure(e, p, true, deadline);
+                // A failed paste may already have put the clip on screen.
+                result = isPaste(action, p) ? e.toJson(true) : failure(e, p, true, deadline);
             } catch (Throwable t) {
                 // An unexpected failure mid-action says nothing about delivery.
-                Log.e(TAG, "RPC " + action + " failed", t);
-                result = BridgeException.unknown("internal_error", String.valueOf(t)).toJson(true);
+                if (isPaste(action, p)) {
+                    result = BridgeException.unknown("internal_error", "Could not confirm paste.").toJson(true);
+                } else {
+                    Log.e(TAG, "RPC " + action + " failed", t);
+                    result = BridgeException.unknown("internal_error", String.valueOf(t)).toJson(true);
+                }
             }
         } finally {
             if (hold != null && overlayStarted) {
@@ -257,6 +278,20 @@ final class RpcDispatcher {
         ax.overlayActionEnd(leaseTtlMs);
     }
 
+    private static boolean isClipboardWrite(String action, JSONObject p) {
+        return "clipboard".equals(action) && "write".equals(p.opt("action"));
+    }
+
+    // A write is still serialized and journaled, but takes no focus. Leave the
+    // overlay, screen hold and their current caller alone.
+    private static boolean usesScreen(String action, JSONObject p) {
+        return OVERLAY_ACTIONS.contains(action) && !isClipboardWrite(action, p);
+    }
+
+    private static boolean isPaste(String action, JSONObject p) {
+        return "key".equals(action) && "paste".equals(p.opt("key"));
+    }
+
     private JSONObject failure(BridgeException e, JSONObject p, boolean mutating, long deadline) {
         JSONObject out = e.toJson(mutating);
         PhoneAccessibilityService ax = PhoneAccessibilityService.instance;
@@ -269,6 +304,27 @@ final class RpcDispatcher {
             }
         }
         return out;
+    }
+
+    private static void beginInput() throws BridgeException {
+        if (!inputLock.tryLock()) {
+            throw BridgeException.notSent("busy", "Another input is still running on the phone.");
+        }
+        if (Updater.installing()) {
+            inputLock.unlock();
+            throw BridgeException.notSent(UpdateRules.RUNNING,
+                    "DroidPod is installing an update and is about to restart.");
+        }
+    }
+
+    // ClipboardActivity may take focus. Release the lock before returning to Chromium.
+    static String pagePasteText(Context ctx, long deadline) throws Exception {
+        beginInput();
+        try {
+            return ClipboardActivity.pagePaste(ctx, deadline);
+        } finally {
+            inputLock.unlock();
+        }
     }
 
     /**
@@ -285,9 +341,25 @@ final class RpcDispatcher {
         }
     }
 
+    static void releaseClient(String clientId) {
+        synchronized (journal) {
+            journal.removeIf(e -> clientId.equals(e.caller));
+        }
+        PhoneAccessibilityService ax = PhoneAccessibilityService.instance;
+        if (ax != null && !TakeControl.blocked(ax) && clientId.equals(screenCaller)) ax.endControl();
+    }
+
+    private static String toolName(String action) {
+        return switch (action) {
+            case "files", "update", "release", "screenshot" -> action;
+            default -> "run";
+        };
+    }
+
     private static JournalEntry journalBegin(String action, JSONObject p) {
         JournalEntry e = new JournalEntry();
-        e.tool = "phone_" + action;
+        e.caller = p.optString(PARAM_CALLER_ID, "");
+        e.tool = toolName(action);
         e.ts = System.currentTimeMillis();
         e.summary = summarize(action, p);
         synchronized (journal) {
@@ -307,10 +379,11 @@ final class RpcDispatcher {
         }
     }
 
-    private static JSONArray journalJson() throws Exception {
+    private static JSONArray journalJson(String caller) throws Exception {
         JSONArray arr = new JSONArray();
         synchronized (journal) {
             for (JournalEntry e : journal) {
+                if (caller.isEmpty() || !caller.equals(e.caller)) continue;
                 JSONObject o = new JSONObject();
                 o.put("tool", e.tool);
                 o.put("ts", e.ts);
@@ -449,7 +522,7 @@ final class RpcDispatcher {
         PhoneAccessibilityService ax = PhoneAccessibilityService.instance;
 
         if ("status".equals(action)) {
-            PhoneAccessibilityService.validateOptions(p, NO_KEYS, false, "phone_status", null);
+            PhoneAccessibilityService.validateOptions(p, NO_KEYS, false, "status", null);
             PowerManager pm = (PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
             BridgeService.refreshPowerAndDataState(ctx);
             boolean accessibilityEnabled = ax != null;
@@ -462,7 +535,7 @@ final class RpcDispatcher {
             BridgeState st = BridgeState.get();
             JSONObject out = new JSONObject();
             out.put("standalone_on_phone", true);
-            out.put("funnel_ready", st.funnelReady);
+            out.put("funnel_ready", st.childFunnel && st.funnelReady);
             out.put("tailscale_online", st.tsOnline);
             out.put("tailscale_key_expired", st.tsKeyExpired);
             if (st.tsKeyExpiryAt > 0L) out.put("tailscale_key_expiry_at", st.tsKeyExpiryAt);
@@ -497,7 +570,7 @@ final class RpcDispatcher {
             out.put("sensitive_guard", guard);
             // Says only that a protected app is up, never what it shows.
             out.put("sensitive_app_active", sensitiveActive);
-            if (inputLock.isLocked()) out.put("busy_with", "phone_" + busyWith);
+            if (inputLock.isLocked()) out.put("busy_with", toolName(busyWith));
 
             JSONArray issues = collectStatusIssues(accessibilityEnabled, accessibilityConfigured,
                     notifListenerEnabled,
@@ -505,7 +578,7 @@ final class RpcDispatcher {
             if (issues.length() > 0) out.put("issues", issues);
 
             out.put("update", Updater.statusJson(ctx));
-            out.put("last_actions", journalJson());
+            out.put("last_actions", journalJson(p.optString(PARAM_CALLER_ID, "")));
             out.put("model", Build.MODEL);
             out.put("android", Build.VERSION.RELEASE);
             out.put("sdk", Build.VERSION.SDK_INT);
@@ -537,28 +610,28 @@ final class RpcDispatcher {
         }
 
         if ("list_apps".equals(action)) {
-            PhoneAccessibilityService.validateOptions(p, LIST_APPS_KEYS, false, "phone_list_apps", null);
+            PhoneAccessibilityService.validateOptions(p, LIST_APPS_KEYS, false, "phone.apps", null);
             return listApps(p.optString("query", ""));
         }
 
         if ("open_app".equals(action)) {
-            PhoneAccessibilityService.validateOptions(p, OPEN_APP_KEYS, true, "phone_open_app", null);
+            PhoneAccessibilityService.validateOptions(p, OPEN_APP_KEYS, true, "phone.openApp", null);
             return openApp(p, deadline);
         }
 
         if ("open_url".equals(action)) {
-            PhoneAccessibilityService.validateOptions(p, OPEN_URL_KEYS, true, "phone_open_url", null);
+            PhoneAccessibilityService.validateOptions(p, OPEN_URL_KEYS, true, "phone.openUrl", null);
             return openUrl(p, deadline);
         }
 
         if ("release".equals(action)) {
             // The client gave the screen up (phone_release); tsfunnel holds the lease itself.
-            PhoneAccessibilityService.validateOptions(p, RELEASE_KEYS, false, "phone_release", null);
+            PhoneAccessibilityService.validateOptions(p, RELEASE_KEYS, false, "release", null);
             // An input goes on when the client that sent it hangs up, and the
             // screen is not free before it has ended.
             if (!inputLock.tryLock()) {
                 throw BridgeException.failed("busy",
-                        "An input (phone_" + busyWith + ") is still running on the phone.");
+                        "An input is still running on the phone.");
             }
             try {
                 // This can arrive late, when another client is using the screen already.
@@ -570,7 +643,7 @@ final class RpcDispatcher {
         }
 
         if ("update".equals(action)) {
-            PhoneAccessibilityService.validateOptions(p, NO_KEYS, true, "phone_update", null);
+            PhoneAccessibilityService.validateOptions(p, NO_KEYS, true, "update", null);
             // Leaves a second to answer in after a check that took all it could.
             return Updater.fromAgent(ctx, p.optString(PARAM_CALLER_ID, ""),
                     Math.max(1000L, deadline - SystemClock.uptimeMillis() - 1000L));
@@ -596,7 +669,7 @@ final class RpcDispatcher {
             String client = p.optString(PARAM_CALLER_ID, "");
             if ("reply_notification".equals(action)) return ns.reply(p, client);
             if ("notification_action".equals(action)) return ns.actions.send(ns, ax, p, client, deadline);
-            PhoneAccessibilityService.validateOptions(p, NOTIFICATIONS_KEYS, false, "phone_notifications", null);
+            PhoneAccessibilityService.validateOptions(p, NOTIFICATIONS_KEYS, false, "phone.notifications", null);
             return ns.getNotifications(
                     p.optString("package_filter", ""),
                     PhoneAccessibilityService.boundedInt(p, "limit", 30, 1, 100, false),
@@ -615,7 +688,11 @@ final class RpcDispatcher {
         // is redacted); capturing its pixels or operating it is not.
         boolean readsTree = "get_tree".equals(action) || "wait".equals(action) || "find".equals(action);
         if (readsTree || SCREEN_INPUTS.contains(action)) {
-            ax.guardScreen(!readsTree, deadline);
+            // A manual browser window is private even while the accessibility tree is rebinding.
+            if (BrowserDisplay.privateScreen()) {
+                throw BridgeException.guarded("protected_ui", "The on-device browser is private.");
+            }
+            ax.guardScreen(!readsTree && !isClipboardWrite(action, p), deadline);
         }
 
         if ("get_tree".equals(action)) {
@@ -635,7 +712,7 @@ final class RpcDispatcher {
             return ax.click(p);
         }
         if ("clipboard".equals(action)) {
-            PhoneAccessibilityService.validateOptions(p, CLIPBOARD_KEYS, true, "phone_clipboard", null);
+            PhoneAccessibilityService.validateOptions(p, CLIPBOARD_KEYS, true, "phone.clipboard", null);
             ax.guardInput(false);
             if ("read".equals(p.opt("action")) && !p.has("text")) {
                 return ClipboardActivity.read(ax, deadline);
@@ -670,6 +747,13 @@ final class RpcDispatcher {
         throw BridgeException.notSent("unknown_action", "Unknown action: " + action);
     }
 
+    // The second launcher is an owner shortcut. Phone tools address packages,
+    // and opening DroidPod must never start a local browser turn.
+    private boolean browserShortcut(ResolveInfo ri) {
+        return ctx.getPackageName().equals(ri.activityInfo.packageName)
+                && BrowserLauncherActivity.class.getName().equals(ri.activityInfo.name);
+    }
+
     private JSONObject listApps(String query) throws Exception {
         PackageManager pm = ctx.getPackageManager();
         Intent mainIntent = new Intent(Intent.ACTION_MAIN, null);
@@ -678,6 +762,7 @@ final class RpcDispatcher {
         String q = query == null ? "" : query.trim().toLowerCase();
         JSONArray arr = new JSONArray();
         for (ResolveInfo ri : apps) {
+            if (browserShortcut(ri)) continue;
             String label = ri.loadLabel(pm).toString();
             String pkg = ri.activityInfo.packageName;
             if (!q.isEmpty() && !label.toLowerCase().contains(q) && !pkg.toLowerCase().contains(q)) {
@@ -719,6 +804,7 @@ final class RpcDispatcher {
         Map<String, String> exact = new LinkedHashMap<>();
         Map<String, String> partial = new LinkedHashMap<>();
         for (ResolveInfo ri : pm.queryIntentActivities(mainIntent, 0)) {
+            if (browserShortcut(ri)) continue;
             String label = ri.loadLabel(pm).toString();
             String pkg = ri.activityInfo.packageName;
             String l = label.toLowerCase();
@@ -775,7 +861,9 @@ final class RpcDispatcher {
         if (guard && Prefs.sensitiveApps(ctx).covers(targetPkg)) {
             throw BridgeException.blockedApp(targetPkg);
         }
-        Intent launch = ctx.getPackageManager().getLaunchIntentForPackage(targetPkg);
+        Intent launch = ctx.getPackageName().equals(targetPkg)
+                ? Intent.makeMainActivity(new ComponentName(ctx, MainActivity.class))
+                : ctx.getPackageManager().getLaunchIntentForPackage(targetPkg);
         if (launch == null) {
             throw BridgeException.notSent("app_not_found", "No launchable app matches \"" + appQuery + "\".");
         }

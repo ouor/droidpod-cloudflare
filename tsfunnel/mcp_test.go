@@ -16,6 +16,7 @@ import (
 )
 
 type bridgeRequest struct {
+	AuthGen     uint64         `json:"auth_gen"`
 	ScriptEpoch *int64         `json:"script_epoch,omitempty"`
 	Action      string         `json:"action"`
 	Params      map[string]any `json:"params"`
@@ -116,7 +117,12 @@ func TestToolsListCoversAllTools(t *testing.T) {
 			t.Errorf("tool %q can be called but is not listed", name)
 		}
 	}
-	for _, name := range []string{"phone_clipboard", "phone_wait", "phone_open_url", "phone_release", "phone_read_list", "phone_drag", "phone_pinch", "phone_key", "phone_script", "phone_run_script", "phone_scripts"} {
+	if size := len(compactJSON(resp)); size > 16000 {
+		t.Fatal(size)
+	} else {
+		t.Logf("tools/list: %d bytes", size)
+	}
+	for _, name := range []string{"run", "help", "screenshot", "status", "scripts", "request_control", "release", "files", "update"} {
 		if !listed[name] {
 			t.Errorf("new tool %q is missing", name)
 		}
@@ -129,8 +135,8 @@ func TestNewToolsReachTheirBridgeActions(t *testing.T) {
 		got = append(got, req)
 		return map[string]any{"matched": true}
 	})
-	callTool(t, app, context.Background(), "phone_wait", map[string]any{"text": "Open", "exact": true})
-	callTool(t, app, context.Background(), "phone_open_url", map[string]any{"url": "https://example.com"})
+	callAction(t, app, context.Background(), "wait", map[string]any{"text": "Open", "exact": true})
+	callAction(t, app, context.Background(), "open_url", map[string]any{"url": "https://example.com"})
 	if len(got) != 2 || got[0].Action != "wait" || got[1].Action != "open_url" {
 		t.Fatalf("bridge requests = %+v, want [wait open_url]", got)
 	}
@@ -140,23 +146,10 @@ func TestNewToolsReachTheirBridgeActions(t *testing.T) {
 }
 
 func TestExactSchemaExposedOnWaitAndScroll(t *testing.T) {
-	app := newApp(t.TempDir(), "http://127.0.0.1:1/rpc", "secret")
-	resp := app.handleRPC(context.Background(), map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
-	tools := resp["result"].(map[string]any)["tools"].([]map[string]any)
-	found := map[string]bool{}
-	for _, tool := range tools {
-		name, _ := tool["name"].(string)
-		if name == "phone_wait" || name == "phone_scroll" {
-			props := tool["inputSchema"].(map[string]any)["properties"].(map[string]any)
-			p, ok := props["exact"].(map[string]any)
-			if !ok || p["type"] != "boolean" {
-				t.Errorf("%s missing boolean exact property: %v", name, props["exact"])
-			}
-			found[name] = true
+	for _, name := range []string{"wait", "scroll"} {
+		if !strings.Contains(scriptGuide("phone."+name), "exact?: boolean") {
+			t.Fatal(name)
 		}
-	}
-	if len(found) != 2 {
-		t.Fatalf("checked %v, want phone_wait and phone_scroll", found)
 	}
 }
 
@@ -170,9 +163,9 @@ func TestStatusIssuesPassThroughCompact(t *testing.T) {
 			},
 		}
 	})
-	text, isError := callTool(t, app, context.Background(), "phone_status", nil)
+	text, isError := callTool(t, app, context.Background(), "status", nil)
 	if isError {
-		t.Fatalf("phone_status with issues should not be a tool error: %s", text)
+		t.Fatalf("status with issues should not be a tool error: %s", text)
 	}
 	m := decode(t, text)
 	if m["battery_optimization_ignored"] != false || m["post_notifications_granted"] != true {
@@ -194,6 +187,11 @@ func checkConnectionHelp(t *testing.T, source, text string) {
 	}
 }
 
+func TestGuidesCarryConnectionHelp(t *testing.T) {
+	checkConnectionHelp(t, "SKILL.md", guideResourceText)
+	checkConnectionHelp(t, "guide:ops", opsWorkflow)
+}
+
 func TestInitializeCarriesInstructions(t *testing.T) {
 	app := newApp(t.TempDir(), "http://127.0.0.1:1/rpc", "secret")
 	resp := app.handleRPC(context.Background(), map[string]any{
@@ -209,7 +207,7 @@ func TestInitializeCarriesInstructions(t *testing.T) {
 	if n := len(strings.Fields(instructions)); n > 150 {
 		t.Errorf("instructions are %d words, want at most 150", n)
 	}
-	for _, want := range []string{"`sent`", "`not_sent`", "`unknown`", "return_tree", "phone_wait", "stale_node", "phone_reply_notification", "operation_id"} {
+	for _, want := range []string{"`sent`", "`not_sent`", "`unknown`", "phone.wait", "stale_node", "task_id", "help"} {
 		if !strings.Contains(instructions, want) {
 			t.Errorf("instructions do not mention %s", want)
 		}
@@ -297,7 +295,7 @@ func TestTransportErrorsMapToOutcomes(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			text, isError := callTool(t, tc.app(t), context.Background(), "phone_click", map[string]any{"text": "OK"})
+			text, isError := callAction(t, tc.app(t), context.Background(), "click", map[string]any{"text": "OK"})
 			m := decode(t, text)
 			if !isError {
 				t.Error("a transport failure must be a tool error")
@@ -316,7 +314,7 @@ func TestTransportErrorsMapToOutcomes(t *testing.T) {
 		app.httpClient = &http.Client{Timeout: 5 * time.Second}
 		ctx, cancel := context.WithCancel(context.Background())
 		time.AfterFunc(100*time.Millisecond, cancel)
-		text, _ := callTool(t, app, ctx, "phone_type", map[string]any{"text": "hi"})
+		text, _ := callAction(t, app, ctx, "type", map[string]any{"text": "hi"})
 		m := decode(t, text)
 		if m["outcome"] != outcomeUnknown || m["error_code"] != "request_cancelled" {
 			t.Errorf("got outcome=%v error_code=%v, want unknown / request_cancelled", m["outcome"], m["error_code"])
@@ -324,7 +322,7 @@ func TestTransportErrorsMapToOutcomes(t *testing.T) {
 	})
 
 	t.Run("read-only tool has no outcome", func(t *testing.T) {
-		text, isError := callTool(t, refused(t), context.Background(), "phone_get_tree", nil)
+		text, isError := callAction(t, refused(t), context.Background(), "get_tree", nil)
 		m := decode(t, text)
 		if !isError || m["error_code"] != "bridge_unreachable" {
 			t.Errorf("got isError=%v error_code=%v", isError, m["error_code"])
@@ -344,7 +342,7 @@ func TestBridgeWithAnotherSecretIsNotSent(t *testing.T) {
 	defer bridge.Close()
 	app := newApp(t.TempDir(), bridge.URL, "wrong-secret")
 
-	text, isError := callTool(t, app, context.Background(), "phone_scroll", nil)
+	text, isError := callAction(t, app, context.Background(), "scroll", nil)
 	m := decode(t, text)
 	if !isError || m["outcome"] != outcomeNotSent || m["error_code"] != "bridge_unverified" {
 		t.Fatalf("got isError=%v %s", isError, text)
@@ -360,7 +358,7 @@ func TestBridgeRefusalIsNotSent(t *testing.T) {
 	defer bridge.Close()
 	app := newApp(t.TempDir(), bridge.URL, "secret")
 
-	text, isError := callTool(t, app, context.Background(), "phone_scroll", nil)
+	text, isError := callAction(t, app, context.Background(), "scroll", nil)
 	m := decode(t, text)
 	if !isError || m["outcome"] != outcomeNotSent || m["error_code"] != "bridge_error" {
 		t.Fatalf("got isError=%v %s", isError, text)
@@ -373,7 +371,7 @@ func TestBridgeGetsDeadlineInsideHTTPTimeout(t *testing.T) {
 		seen = req
 		return map[string]any{}
 	})
-	callTool(t, app, context.Background(), "phone_scroll", map[string]any{"until_text": "About phone"})
+	callAction(t, app, context.Background(), "scroll", map[string]any{"until_text": "About phone"})
 
 	if seen.DeadlineMs != phoneBudgetMs {
 		t.Errorf("deadline_ms = %d, want %d", seen.DeadlineMs, phoneBudgetMs)
@@ -397,7 +395,7 @@ func TestResultsAreCompactAndVerdictFirst(t *testing.T) {
 			"nested":        map[string]any{"a": []int{1, 2}},
 		}
 	})
-	text, isError := callTool(t, app, context.Background(), "phone_type", map[string]any{"text": "x"})
+	text, isError := callAction(t, app, context.Background(), "type", map[string]any{"text": "x"})
 	if isError {
 		t.Error("a sent result is not an error")
 	}
@@ -445,7 +443,7 @@ func TestCompactScreenIsLinePerNode(t *testing.T) {
 		return map[string]any{"outcome": "sent", "window_changed": true, "app_changed": false, "screen": screenFixture("compact")}
 	})
 
-	tree, _ := callTool(t, app, context.Background(), "phone_get_tree", nil)
+	tree, _ := callAction(t, app, context.Background(), "get_tree", nil)
 	lines := strings.Split(tree, "\n")
 	want := []string{
 		"screen: package=com.android.settings screen_on=true is_locked=false ime_visible=false truncated=false nodes=2",
@@ -463,7 +461,7 @@ func TestCompactScreenIsLinePerNode(t *testing.T) {
 	}
 
 	// An input tool leads with its verdict, then the same screen block.
-	click, _ := callTool(t, app, context.Background(), "phone_click", map[string]any{"text": "Wi-Fi"})
+	click, _ := callAction(t, app, context.Background(), "click", map[string]any{"text": "Wi-Fi"})
 	clickLines := strings.Split(click, "\n")
 	if clickLines[0] != `{"outcome":"sent","app_changed":false,"window_changed":true}` {
 		t.Errorf("verdict line = %s", clickLines[0])
@@ -477,7 +475,7 @@ func TestJSONScreenStaysJSON(t *testing.T) {
 	app := newBridgeApp(t, func(req bridgeRequest) any {
 		return map[string]any{"screen": screenFixture("json")}
 	})
-	text, _ := callTool(t, app, context.Background(), "phone_get_tree", map[string]any{"format": "json"})
+	text, _ := callAction(t, app, context.Background(), "get_tree", map[string]any{"format": "json"})
 	if strings.Contains(text, "\n") {
 		t.Errorf("JSON tree should be one compact line: %q", text)
 	}
@@ -501,7 +499,7 @@ func TestStructuredRejectionIsErrorWithHint(t *testing.T) {
 			"screen": screenFixture("compact"),
 		}
 	})
-	text, isError := callTool(t, app, context.Background(), "phone_click", map[string]any{"text": "OK"})
+	text, isError := callAction(t, app, context.Background(), "click", map[string]any{"text": "OK"})
 	if !isError {
 		t.Error("a rejection must be a tool error")
 	}
@@ -524,7 +522,7 @@ func TestStructuredRejectionIsErrorWithHint(t *testing.T) {
 	unknown := newBridgeApp(t, func(req bridgeRequest) any {
 		return map[string]any{"outcome": "unknown", "error_code": "gesture_cancelled", "error": "cancelled"}
 	})
-	text, _ = callTool(t, unknown, context.Background(), "phone_scroll", nil)
+	text, _ = callAction(t, unknown, context.Background(), "scroll", nil)
 	if hint, _ := decode(t, text)["hint"].(string); hint != unknownHint {
 		t.Errorf("unknown outcome hint = %q", hint)
 	}
@@ -539,7 +537,7 @@ func TestScreenshotKeepsImageAndCompactMeta(t *testing.T) {
 	})
 	resp := app.handleRPC(context.Background(), map[string]any{
 		"jsonrpc": "2.0", "id": 1, "method": "tools/call",
-		"params": map[string]any{"name": "phone_screenshot"},
+		"params": map[string]any{"name": "screenshot", "arguments": phoneTarget()},
 	})
 	content := resp["result"].(map[string]any)["content"].([]map[string]any)
 	if len(content) != 2 || content[0]["type"] != "image" || content[0]["data"] != "QUJD" {
@@ -554,7 +552,7 @@ func TestScreenshotKeepsImageAndCompactMeta(t *testing.T) {
 func TestGuardRefusalsCarryHints(t *testing.T) {
 	for code, want := range map[string]string{
 		"blocked_app":          "Sensitive App Guard",
-		"blocked_notification": "phone_get_tree still reads this screen",
+		"blocked_notification": "phone.read() still reads this screen",
 		"protected_ui":         "pairing code is never included",
 		"paused":               "Resume",
 	} {
@@ -565,10 +563,10 @@ func TestGuardRefusalsCarryHints(t *testing.T) {
 			tool string
 			args map[string]any
 		}{
-			{"phone_get_tree", nil},
-			{"phone_open_app", map[string]any{"app": "com.x8bit.bitwarden"}},
+			{"get_tree", nil},
+			{"open_app", map[string]any{"app": "com.x8bit.bitwarden"}},
 		} {
-			text, isError := callTool(t, app, context.Background(), tc.tool, tc.args)
+			text, isError := callAction(t, app, context.Background(), tc.tool, tc.args)
 			m := decode(t, text)
 			if !isError || m["outcome"] != outcomeNotSent || m["error_code"] != code {
 				t.Errorf("%s / %s: got isError=%v %s", tc.tool, code, isError, text)
@@ -598,7 +596,7 @@ func TestDeviceLockedHintFollowsTheCredential(t *testing.T) {
 			}
 			return m
 		})
-		text, _ := callTool(t, app, context.Background(), "phone_click", map[string]any{"text": "OK"})
+		text, _ := callAction(t, app, context.Background(), "click", map[string]any{"text": "OK"})
 		if hint, _ := decode(t, text)["hint"].(string); !strings.Contains(hint, tc.want) {
 			t.Errorf("credential_required=%v: hint %q should mention %q", tc.required, hint, tc.want)
 		}
@@ -611,7 +609,7 @@ func TestLockReachesThePhone(t *testing.T) {
 		got, _ = req.Params["action"].(string)
 		return map[string]any{"outcome": "sent", "action": "lock", "screen_on": false, "is_locked": true, "credential_required": true}
 	})
-	text, isError := callTool(t, app, context.Background(), "phone_global_action", map[string]any{"action": "lock"})
+	text, isError := callAction(t, app, context.Background(), "global_action", map[string]any{"action": "lock"})
 	if m := decode(t, text); isError || got != "lock" || m["credential_required"] != true {
 		t.Fatalf("isError=%v action=%q: %s", isError, got, text)
 	}
@@ -629,7 +627,7 @@ func TestHiddenProtectedContentIsExplained(t *testing.T) {
 			},
 		}
 	})
-	text, isError := callTool(t, app, context.Background(), "phone_get_tree", map[string]any{})
+	text, isError := callAction(t, app, context.Background(), "get_tree", map[string]any{})
 	if isError {
 		t.Fatalf("a tree with rows left out is still a tree: %s", text)
 	}
@@ -653,7 +651,7 @@ func TestBlockedScreenIsExplained(t *testing.T) {
 			},
 		}
 	})
-	text, isError := callTool(t, app, context.Background(), "phone_click", map[string]any{"text": "Bitwarden"})
+	text, isError := callAction(t, app, context.Background(), "click", map[string]any{"text": "Bitwarden"})
 	if isError {
 		t.Errorf("the click itself was delivered: %s", text)
 	}
@@ -716,7 +714,7 @@ func TestNotificationsGetNoAnswer(t *testing.T) {
 		{"jsonrpc": "2.0", "method": "notifications/cancelled", "params": map[string]any{"requestId": 3}},
 		{"jsonrpc": "2.0", "method": "notifications/progress", "id": nil},
 		{"jsonrpc": "2.0", "method": "something/unknown"},
-		{"jsonrpc": "2.0", "method": "tools/call", "params": map[string]any{"name": "phone_status"}},
+		{"jsonrpc": "2.0", "method": "tools/call", "params": map[string]any{"name": "status"}},
 	} {
 		if resp := app.handleRPC(context.Background(), msg); resp != nil {
 			t.Errorf("%v: answered %v, want no answer", msg["method"], resp)
@@ -798,7 +796,7 @@ func TestScreenshotGrid(t *testing.T) {
 		return map[string]any{"base64": "QUJD", "image_width": 540, "grid": true, "grid_step": 50}
 	})
 	resp := app.handleRPC(context.Background(), map[string]any{"id": 1, "method": "tools/call",
-		"params": map[string]any{"name": "phone_screenshot", "arguments": map[string]any{"grid": true}}})
+		"params": map[string]any{"name": "screenshot", "arguments": map[string]any{"target": "phone", "grid": true}}})
 	content := resp["result"].(map[string]any)["content"].([]map[string]any)
 	meta := decode(t, content[1]["text"].(string))
 	if content[0]["data"] != "QUJD" || meta["grid"] != true || meta["grid_step"] != float64(50) {
@@ -819,7 +817,7 @@ func TestScreenshotFileIdMetadata(t *testing.T) {
 			"file_id": "file_abcdefghijklmnopqrstuvwxyz012345", "file_id_ttl_seconds": 300}
 	})
 	resp := app.handleRPC(context.Background(), map[string]any{"id": 1, "method": "tools/call",
-		"params": map[string]any{"name": "phone_screenshot"}})
+		"params": map[string]any{"name": "screenshot", "arguments": phoneTarget()}})
 	content := resp["result"].(map[string]any)["content"].([]map[string]any)
 	meta := decode(t, content[1]["text"].(string))
 	if meta["file_id"] != "file_abcdefghijklmnopqrstuvwxyz012345" || meta["file_id_ttl_seconds"] != float64(300) ||
@@ -829,8 +827,8 @@ func TestScreenshotFileIdMetadata(t *testing.T) {
 	if _, has := meta["gallery"]; has {
 		t.Errorf("gallery must not be in the capture metadata: %v", meta)
 	}
-	if note, _ := meta["note"].(string); !strings.Contains(note, "phone_files") {
-		t.Errorf("note does not mention phone_files: %q", note)
+	if note, _ := meta["note"].(string); !strings.Contains(note, "files") {
+		t.Errorf("note does not mention files: %q", note)
 	}
 
 	// Without a usable handle (best-effort issuing failed) the capture simply has none.
@@ -838,14 +836,14 @@ func TestScreenshotFileIdMetadata(t *testing.T) {
 		return map[string]any{"base64": "QUJD", "screenshot_id": "shot-2"}
 	})
 	resp = plain.handleRPC(context.Background(), map[string]any{"id": 2, "method": "tools/call",
-		"params": map[string]any{"name": "phone_screenshot"}})
+		"params": map[string]any{"name": "screenshot", "arguments": phoneTarget()}})
 	content = resp["result"].(map[string]any)["content"].([]map[string]any)
 	meta = decode(t, content[1]["text"].(string))
 	if _, has := meta["file_id"]; has {
 		t.Fatalf("a capture without a handle must not report one: %v", meta)
 	}
-	if note, _ := meta["note"].(string); strings.Contains(note, "phone_files") {
-		t.Errorf("note mentions phone_files without a file_id: %q", note)
+	if note, _ := meta["note"].(string); strings.Contains(note, "files") {
+		t.Errorf("note mentions files without a file_id: %q", note)
 	}
 }
 
@@ -858,10 +856,10 @@ func TestPhoneFilesCopyReachesTheBridge(t *testing.T) {
 			"path":      "Pictures/DroidPod/droidpod-20261218-223638.jpg",
 			"uri":       "content://media/external/images/media/51", "size_bytes": 33799}
 	})
-	text, isErr := callTool(t, app, context.Background(), "phone_files", map[string]any{
+	text, isErr := callTool(t, app, context.Background(), "files", map[string]any{
 		"action": "copy", "source": "file_abcdefghijklmnopqrstuvwxyz012345", "destination": "gallery"})
 	if isErr {
-		t.Fatalf("phone_files copy failed: %s", text)
+		t.Fatalf("files copy failed: %s", text)
 	}
 	if got.Action != "files" || got.Params["action"] != "copy" || got.Params["source"] != "file_abcdefghijklmnopqrstuvwxyz012345" ||
 		got.Params["destination"] != "gallery" {
@@ -877,7 +875,7 @@ func TestPhoneFilesCopyReachesTheBridge(t *testing.T) {
 
 func TestPhoneFilesErrorsCarryHints(t *testing.T) {
 	cases := map[string]string{
-		"file_id_not_found":           "phone_screenshot",
+		"file_id_not_found":           "screenshot",
 		"gallery_failed":              "Retry",
 		"storage_permission_required": "storage permission",
 	}
@@ -888,7 +886,7 @@ func TestPhoneFilesErrorsCarryHints(t *testing.T) {
 			}
 			return map[string]any{"outcome": outcomeNotSent, "error_code": code, "error": "failed: " + code}
 		})
-		text, isErr := callTool(t, app, context.Background(), "phone_files", map[string]any{
+		text, isErr := callTool(t, app, context.Background(), "files", map[string]any{
 			"action": "copy", "source": "file_abcdefghijklmnopqrstuvwxyz012345", "destination": "gallery"})
 		if !isErr {
 			t.Fatalf("%s: expected an error: %s", code, text)
@@ -912,8 +910,8 @@ func TestScreenshotZoom(t *testing.T) {
 		return map[string]any{"base64": "QUJD", "screenshot_id": "zoom", "image_width": 600, "image_height": 300, "screen_width": 1080, "screen_height": 2400,
 			"grid": true, "grid_step": 10, "crop": map[string]any{"x": 24, "y": 64, "width": 200, "height": 100, "coord_space": "screen"}}
 	})
-	args := map[string]any{"grid_step": 10, "max_width": 600, "crop": map[string]any{"x": 12, "y": 32, "width": 100, "height": 50, "coord_space": "screenshot"}}
-	resp := app.handleRPC(context.Background(), map[string]any{"id": 1, "method": "tools/call", "params": map[string]any{"name": "phone_screenshot", "arguments": args}})
+	args := map[string]any{"target": "phone", "grid_step": 10, "max_width": 600, "crop": map[string]any{"x": 12, "y": 32, "width": 100, "height": 50, "coord_space": "screenshot"}}
+	resp := app.handleRPC(context.Background(), map[string]any{"id": 1, "method": "tools/call", "params": map[string]any{"name": "screenshot", "arguments": args}})
 	content := resp["result"].(map[string]any)["content"].([]map[string]any)
 	meta := decode(t, content[1]["text"].(string))
 	crop, ok := meta["crop"].(map[string]any)
@@ -944,132 +942,16 @@ func TestImageGesturesForwardCaptureID(t *testing.T) {
 		return map[string]any{"outcome": outcomeNotSent, "error_code": "stale_screenshot"}
 	})
 	for tool, args := range map[string]map[string]any{
-		"phone_click":  {"x": 450, "y": 170},
-		"phone_scroll": {"x1": 194, "y1": 941, "x2": 358, "y2": 941},
-		"phone_drag":   {"x1": 100, "y1": 200, "x2": 300, "y2": 400},
-		"phone_pinch":  {"scale": 2.0, "center_x": 360, "center_y": 800},
+		"click":  {"x": 450, "y": 170},
+		"scroll": {"x1": 194, "y1": 941, "x2": 358, "y2": 941},
+		"drag":   {"x1": 100, "y1": 200, "x2": 300, "y2": 400},
+		"pinch":  {"scale": 2.0, "center_x": 360, "center_y": 800},
 	} {
 		args["coord_space"], args["screenshot_id"] = "screenshot", "image-2"
-		body, _ := callTool(t, app, context.Background(), tool, args)
-		if !strings.Contains(body, "stale_screenshot") || !strings.Contains(body, "phone_screenshot") {
+		body, _ := callAction(t, app, context.Background(), tool, args)
+		if !strings.Contains(body, "stale_screenshot") || !strings.Contains(body, "screenshot") {
 			t.Errorf("%s: %s", tool, body)
 		}
-	}
-}
-
-func TestClickReturnsFreshScreenshotUnderSameLease(t *testing.T) {
-	b := &scriptBridge{}
-	var app *App
-	app = newBridgeApp(t, func(req bridgeRequest) any {
-		b.record(req)
-		if req.CallerID != fullCaller.ClientID || req.LeaseTTLMs == 0 {
-			t.Errorf("lost caller or lease: %v", req)
-		}
-		if req.Action == "click" {
-			return map[string]any{"outcome": outcomeSent, "method": "gesture_xy", "x": 314, "screen": compactScreen("board")}
-		}
-		if req.Action != "screenshot" || len(req.Params) != 0 {
-			t.Errorf("capture reused click arguments: %v", req)
-		}
-		if lease := app.lease.snapshot(req.CallerID); lease == nil || !lease.InFlight {
-			t.Errorf("lease no longer held during screenshot: %v", lease)
-		}
-		return map[string]any{"base64": "QUJD", "image_width": 540, "screenshot_id": "new",
-			"file_id": "file_returned01", "file_id_ttl_seconds": 300}
-	})
-	ctx := withCaller(context.Background(), fullCaller)
-	msg := map[string]any{"id": 4, "method": "tools/call", "params": map[string]any{"name": "phone_click", "arguments": map[string]any{
-		"x": 157, "y": 38, "coord_space": "screenshot", "screenshot_id": "old", "return_screenshot": true}}}
-	result := app.handleRPC(ctx, msg)["result"].(map[string]any)
-	content := result["content"].([]map[string]any)
-	if len(content) != 2 || content[0]["data"] != "QUJD" || result["isError"] == true || strings.Join(b.list(), ",") != "click,screenshot" {
-		t.Fatalf("result: %v, calls: %v", result, b.list())
-	}
-	body := content[1]["text"].(string)
-	meta := decode(t, strings.SplitN(body, "\n", 2)[0])
-	if meta["outcome"] != outcomeSent || meta["x"] != float64(314) || meta["screenshot"].(map[string]any)["screenshot_id"] != "new" ||
-		meta["screenshot"].(map[string]any)["file_id"] != "file_returned01" ||
-		meta["screenshot"].(map[string]any)["file_id_ttl_seconds"] != float64(300) ||
-		!strings.Contains(body, "board") || strings.Contains(body, "QUJD") {
-		t.Fatal(body)
-	}
-}
-
-func TestClickCaptureFailureNeverRetriesOrReclassifiesClick(t *testing.T) {
-	for _, code := range []string{"blocked_app", "protected_ui", "blocked_notification", "unsupported", "screenshot_failed", "paused", "revoked", "malformed"} {
-		t.Run(code, func(t *testing.T) {
-			var app *App
-			b := &scriptBridge{}
-			ctx, cancel := context.WithCancelCause(context.Background())
-			defer cancel(nil)
-			app = newBridgeApp(t, func(req bridgeRequest) any {
-				b.record(req)
-				if req.Action == "click" {
-					return map[string]any{"outcome": outcomeSent, "method": "gesture_xy", "screen": compactScreen("old tree")}
-				}
-				switch code {
-				case "paused":
-					app.setPaused(true)
-				case "revoked":
-					cancel(errAccessRevoked)
-				case "malformed":
-					return map[string]any{}
-				default:
-					return map[string]any{"error_code": code, "outcome": outcomeNotSent, "base64": "SECRET"}
-				}
-				return map[string]any{"base64": "SECRET", "screenshot_id": "private"}
-			})
-			body, bad := callTool(t, app, ctx, "phone_click", map[string]any{"x": 5, "y": 10, "return_screenshot": true})
-			out := decode(t, strings.SplitN(body, "\n", 2)[0])
-			want := code
-			if code == "malformed" {
-				want = "screenshot_failed"
-			}
-			if bad || out["outcome"] != outcomeSent || out["screenshot_error"] != want || out["screenshot"] != nil || strings.Contains(body, "SECRET") ||
-				!strings.Contains(body, "Do not repeat") || strings.Join(b.list(), ",") != "click,screenshot" {
-				t.Fatalf("result: %v, calls: %v", body, b.list())
-			}
-			if (code == "paused" || code == "revoked") && strings.Contains(body, "old tree") {
-				t.Fatal(body)
-			}
-		})
-	}
-}
-
-func TestClickOnlyCapturesOnExplicitOptInAndConfirmedDelivery(t *testing.T) {
-	for _, tc := range []struct {
-		name       string
-		option     any
-		outcome    string
-		wantClicks int
-	}{
-		{"invalid", "true", outcomeNotSent, 0}, {"off", false, outcomeSent, 1}, {"omitted", nil, outcomeSent, 1},
-		{"unknown", true, outcomeUnknown, 1}, {"refused", true, outcomeNotSent, 1}, {"protected", true, outcomeSent, 1}, {"pause", true, outcomeSent, 1},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			var app *App
-			b := &scriptBridge{}
-			app = newBridgeApp(t, func(req bridgeRequest) any {
-				b.record(req)
-				m := map[string]any{"outcome": tc.outcome}
-				if tc.name == "protected" {
-					m["screen"] = map[string]any{"error": "blocked_app"}
-				}
-				if tc.name == "pause" {
-					app.setPaused(true)
-				}
-				return m
-			})
-			args := map[string]any{"x": 2, "y": 5}
-			if tc.option != nil {
-				args["return_screenshot"] = tc.option
-			}
-			body, _ := callTool(t, app, context.Background(), "phone_click", args)
-			out := decode(t, strings.SplitN(body, "\n", 2)[0])
-			if out["outcome"] != tc.outcome || b.count("click") != tc.wantClicks || b.count("screenshot") != 0 {
-				t.Fatalf("%s calls=%v", body, b.list())
-			}
-		})
 	}
 }
 
@@ -1087,60 +969,92 @@ func TestScriptCannotRequestImageInsideClick(t *testing.T) {
 	}
 }
 
-func TestDragAndPinchReturnScreenshotAndRejectReadOnly(t *testing.T) {
-	for _, tc := range []struct {
-		tool   string
-		action string
-		args   map[string]any
-	}{
-		{"phone_drag", "drag", map[string]any{"x1": 10, "y1": 20, "x2": 80, "y2": 120, "return_screenshot": true}},
-		{"phone_pinch", "pinch", map[string]any{"scale": 2.0, "return_screenshot": true}},
-	} {
-		t.Run(tc.tool, func(t *testing.T) {
-			b := &scriptBridge{}
-			app := newBridgeApp(t, func(req bridgeRequest) any {
-				b.record(req)
-				if req.Action == tc.action {
-					return map[string]any{"outcome": outcomeSent, "method": "gesture_" + tc.action}
-				}
-				return map[string]any{"base64": "QUJD", "image_width": 720, "screenshot_id": "after-" + tc.action, "rotation": 90, "package": "com.maps"}
-			})
-			// Read-only caller is refused before touching the phone.
-			roCtx := withCaller(context.Background(), readCaller)
-			body, isErr := callTool(t, app, roCtx, tc.tool, tc.args)
-			if !isErr || !strings.Contains(body, "insufficient_scope") || len(b.list()) != 0 {
-				t.Fatalf("read-only %s: err=%v body=%s calls=%v", tc.tool, isErr, body, b.list())
-			}
-			// Control caller gets the action + fresh screenshot with rotation/package metadata.
-			ctx := withCaller(context.Background(), fullCaller)
-			resp := app.handleRPC(ctx, map[string]any{"id": 9, "method": "tools/call",
-				"params": map[string]any{"name": tc.tool, "arguments": tc.args}})
-			res := resp["result"].(map[string]any)
-			content := res["content"].([]map[string]any)
-			if len(content) != 2 || content[0]["data"] != "QUJD" || strings.Join(b.list(), ",") != tc.action+",screenshot" {
-				t.Fatalf("%s: res=%v calls=%v", tc.tool, res, b.list())
-			}
-			meta := decode(t, content[1]["text"].(string))
-			shot := meta["screenshot"].(map[string]any)
-			if shot["screenshot_id"] != "after-"+tc.action || shot["rotation"] != float64(90) || shot["package"] != "com.maps" {
-				t.Fatalf("%s shot meta: %v", tc.tool, shot)
-			}
-		})
-	}
-}
-
-func TestPhoneKeyRequiresControlScope(t *testing.T) {
+func TestPhoneKeyFromRun(t *testing.T) {
 	b := &scriptBridge{}
 	app := newBridgeApp(t, func(req bridgeRequest) any {
 		b.record(req)
 		return map[string]any{"outcome": outcomeSent, "key": req.Params["key"], "method": "ime_key", "sent_count": 1}
 	})
-	body, isErr := callTool(t, app, withCaller(context.Background(), readCaller), "phone_key", map[string]any{"key": "enter"})
-	if !isErr || !strings.Contains(body, "insufficient_scope") || len(b.list()) != 0 {
-		t.Fatalf("read-only phone_key: err=%v body=%s calls=%v", isErr, body, b.list())
-	}
-	body, isErr = callTool(t, app, withCaller(context.Background(), fullCaller), "phone_key", map[string]any{"key": "backspace", "repeat": 3})
+	body, isErr := callTool(t, app, withCaller(context.Background(), fullCaller), "run", phoneRun(`phone.key("backspace",{repeat:3})`))
 	if isErr || b.count("key") != 1 || !strings.Contains(body, `"outcome":"sent"`) {
 		t.Fatalf("control phone_key: err=%v body=%s calls=%v", isErr, body, b.list())
 	}
+}
+
+func TestPasteKeyContract(t *testing.T) {
+	for name, text := range map[string]string{"types": apiDeclarations("phone"), "help": scriptGuide("phone.key")} {
+		if !strings.Contains(text, "paste") {
+			t.Fatalf("%s omits paste", name)
+		}
+	}
+	b := &scriptBridge{}
+	app := newBridgeApp(t, func(req bridgeRequest) any {
+		b.record(req)
+		return map[string]any{"outcome": outcomeSent, "key": req.Params["key"], "method": "paste", "sent_count": 1}
+	})
+	body, failed := callTool(t, app, withCaller(context.Background(), fullCaller), "run", phoneRun(`return phone.key("paste")`))
+	if failed || b.count("key") != 1 || !strings.Contains(body, `"key":"paste"`) {
+		t.Fatalf("paste: %v %s %v", failed, body, b.list())
+	}
+}
+
+func TestPasteNeverAttachesAnImplicitScreen(t *testing.T) {
+	app, bridge := newScriptApp(t, func(req bridgeRequest) any {
+		if req.Action == "key" {
+			return map[string]any{"outcome": outcomeSent, "method": "paste", "screen": map[string]any{"tree": "echo"}}
+		}
+		return nil
+	})
+	out := runTestScript(t, app, fullCaller, `return phone.key("paste", {return_tree:true})`, nil)
+	if out["ok"] != true || strings.Contains(testJSONV1(out), "echo") {
+		t.Fatal("paste returned a screen")
+	}
+	out = runTestScript(t, app, fullCaller, `phone.key("paste"); throw Error("later")`, nil)
+	if out["ok"] != false || out["screen_summary"] != nil || bridge.count("get_tree") != 0 {
+		t.Fatal("an unrelated failure read the pasted field")
+	}
+}
+
+func TestPasteRefusesProtectedClipboard(t *testing.T) {
+	app, bridge := newScriptApp(t, func(req bridgeRequest) any {
+		if req.Action == "key" && req.Params["key"] == "paste" {
+			return map[string]any{"outcome": outcomeNotSent, "error_code": "clipboard_protected", "error": "Protected clipboard content."}
+		}
+		return nil
+	})
+	out := runTestScript(t, app, fullCaller, `return phone.key("paste")`, nil)
+	if out["ok"] != false || out["error_code"] != "clipboard_protected" || out["outcome"] != outcomeNotSent ||
+		out["failed_call"] != "phone.key" || bridge.count("key") != 1 || bridge.count("clipboard") != 0 || bridge.count("get_tree") != 0 {
+		t.Fatalf("paste refusal: %v calls=%v", out, bridge.list())
+	}
+}
+
+func phoneTarget() map[string]any         { return map[string]any{"target": "phone"} }
+func phoneRun(code string) map[string]any { return map[string]any{"target": "phone", "code": code} }
+
+// Unit checks for private RPC option contracts, transport errors and
+// compact rendering. Public tool tests go through callTool.
+func callAction(t *testing.T, a *App, ctx context.Context, action string, args map[string]any) (string, bool) {
+	t.Helper()
+	if _, ok := toolActions[action]; ok {
+		return callTool(t, a, ctx, action, args)
+	}
+	mutating := false
+	for _, o := range operations {
+		if o.action == action {
+			mutating = o.control
+		}
+	}
+	result := func(err error) (string, bool) {
+		r := errorResult(1, mutating, err)["result"].(map[string]any)
+		return r["content"].([]map[string]any)[0]["text"].(string), true
+	}
+	if pe := validateActionArgs(action, action, args); pe != nil {
+		return result(pe)
+	}
+	raw, err := a.callPhoneRPC(ctx, action, args)
+	if err != nil {
+		return result(err)
+	}
+	return renderToolResult(raw)
 }

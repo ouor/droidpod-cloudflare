@@ -51,11 +51,13 @@ func (a *App) handleTakeView(w http.ResponseWriter, r *http.Request) {
 		cat := catalogForRequest(r)
 		labels := make(map[string]string)
 		for _, k := range []string{
+			"take_browser_end", "take_browser_finish", "take_browser_ended", "take_browser_missing", "take_browser_stale", "take_browser_stale_input", "take_browser_decline", "take_browser_declined", "take_browser_no_origin",
+			"take_browser_open", "take_browser_limit", "take_browser_no_history", "take_browser_blocked", "take_browser_navigation_failed", "take_browser_privacy", "take_browser_text", "take_browser_confirm", "take_privacy", "take_text", "take_screen",
 			"take_return_short", "take_end_short", "take_ts_direct", "take_ts_relay", "take_claim", "take_reconnect", "take_offline", "take_busy", "take_unknown", "take_input_failed",
 			"take_expired", "take_guarded", "take_unavailable", "take_code_locked", "take_auth_failed",
 			"take_switching", "take_notification", "take_capture_consent", "take_screen_off", "take_locked", "take_accessibility",
 			"take_unsupported", "take_limit", "take_connecting", "take_live", "take_sending", "take_end",
-			"take_return", "take_check", "take_again", "take_confirm", "take_success", "take_ended",
+			"take_return", "take_browser_check", "take_check", "take_again", "take_confirm", "take_success", "take_ended",
 			"err_pairing_mismatch", "err_pairing_unavailable", "err_paused",
 		} {
 			labels[k] = cat.T(k)

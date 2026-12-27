@@ -23,6 +23,10 @@ import (
 // opposite direction. A recorder can't tell if frames have been flushed.
 func takeBrowser(t *testing.T, a *App) (takeMessage, func(string, takeMessage, int) *http.Response) {
 	t.Helper()
+	return takeBrowserWithClaim(t, a, takeMessage{})
+}
+func takeBrowserWithClaim(t *testing.T, a *App, claim takeMessage) (takeMessage, func(string, takeMessage, int) *http.Response) {
+	t.Helper()
 	srv := httptest.NewUnstartedServer(a)
 	srv.EnableHTTP2 = true
 	srv.StartTLS()
@@ -56,7 +60,7 @@ func takeBrowser(t *testing.T, a *App) (takeMessage, func(string, takeMessage, i
 		return resp
 	}
 	var view takeMessage
-	if err := json.NewDecoder(post("claim", view, 200).Body).Decode(&view); err != nil || view.Session == "" {
+	if err := json.NewDecoder(post("claim", claim, 200).Body).Decode(&view); err != nil || view.Session == "" {
 		t.Fatalf("claim failed: %v", err)
 	}
 	return view, post

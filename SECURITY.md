@@ -28,5 +28,5 @@ tailnet hostnames, webhook URLs and signing secrets, and private notification co
 ## Security model
 
 [docs/security.md](docs/security.md) describes what protects the endpoint: OAuth 2.0 with PKCE S256 or
-Device Flow, the pairing code, scopes, Pause and Revoke All, the sealed loopback control plane, the
-Sensitive App Guard and how the notification webhook is restricted.
+Device Flow, the pairing code, the single full-access grant, managed browser handoff, Pause and Revoke All,
+the sealed loopback control plane, Sensitive App Guard and notification webhook restrictions.

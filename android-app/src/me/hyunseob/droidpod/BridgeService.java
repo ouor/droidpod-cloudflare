@@ -72,6 +72,12 @@ public class BridgeService extends Service {
     private BroadcastReceiver powerReceiver;
     private final AccessibilityMonitor accessibility = new AccessibilityMonitor(this);
 
+    static Context activityContext(Context fallback) {
+        PhoneAccessibilityService ax = PhoneAccessibilityService.instance;
+        BridgeService service = instance;
+        return ax != null ? ax : service != null ? service : fallback;
+    }
+
     static void accessibilityChanged() {
         BridgeService service = instance;
         if (service != null) service.accessibility.refresh();
@@ -218,6 +224,8 @@ public class BridgeService extends Service {
             FileTransferStore.shared().clear();
             NotificationBridgeService.clearActions(null);
             Updater.cancelAgentUpdate(null);
+        } else {
+            BrowserRpc.resumeTrim();
         }
         BridgeService svc = instance;
         if (svc != null) svc.postStatus();
@@ -299,7 +307,12 @@ public class BridgeService extends Service {
             powerReceiver = new BroadcastReceiver() {
                 @Override
                 public void onReceive(Context context, Intent intent) {
-                    if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) {
+                    String action = intent.getAction();
+                    if (Intent.ACTION_SCREEN_OFF.equals(action) || Intent.ACTION_SCREEN_ON.equals(action)
+                            || Intent.ACTION_USER_PRESENT.equals(action)) {
+                        BrowserDisplay.refresh();
+                    }
+                    if (Intent.ACTION_SCREEN_OFF.equals(action)) {
                         PhoneAccessibilityService.dismissBlackScreenNow();
                         PhoneAccessibilityService.releaseScreenHold();
                         PhoneAccessibilityService.clearScreenshotsNow();
@@ -311,6 +324,8 @@ public class BridgeService extends Service {
             };
             IntentFilter filter = new IntentFilter();
             filter.addAction(Intent.ACTION_SCREEN_OFF);
+            filter.addAction(Intent.ACTION_SCREEN_ON);
+            filter.addAction(Intent.ACTION_USER_PRESENT);
             filter.addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED);
             filter.addAction(ConnectivityManager.ACTION_RESTRICT_BACKGROUND_CHANGED);
             if (Build.VERSION.SDK_INT >= 33) {
@@ -457,11 +472,13 @@ public class BridgeService extends Service {
                     String action = req.optString("action", "");
                     JSONObject params = req.optJSONObject("params");
                     if (params == null) params = new JSONObject();
-                    long cap = "read_list".equals(action) ? LONG_BUDGET_MS : MAX_BUDGET_MS;
+                    long cap = "read_list".equals(action) || BrowserRpc.mayTakeLong(action)
+                            ? LONG_BUDGET_MS : MAX_BUDGET_MS;
                     long budget = Math.max(1000, Math.min(req.optLong("deadline_ms", MAX_BUDGET_MS), cap));
                     String callerName = req.optString("caller_name", "");
                     // Set here on every request, so a client cannot name another one in its arguments.
                     params.put(RpcDispatcher.PARAM_CALLER_ID, req.optString("caller_id", ""));
+                    if (action.startsWith("browser_")) params.put("_auth_gen", req.getLong("auth_gen"));
                     long leaseTtlMs = Math.max(0L, req.optLong("lease_ttl_ms", 0L));
                     // Reject an old script even before the control sync reaches Go.
                     Diagnostics.RpcTrace trace = Diagnostics.beginRpc(action, budget);
@@ -539,10 +556,19 @@ public class BridgeService extends Service {
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
+    static void refreshOngoingNotification() {
+        BridgeService svc = instance;
+        if (svc != null) svc.postStatus();
+    }
+
     private Notification buildNotification(String text) {
         Notification.Builder b = Build.VERSION.SDK_INT >= 26
                 ? new Notification.Builder(this, CHANNEL_ID)
                 : new Notification.Builder(this);
+        if (BrowserDisplay.launchBlockReason(this) == 0) {
+            PendingIntent open = PendingIntent.getActivity(this, 1, BrowserDisplay.intent(this), PendingIntent.FLAG_IMMUTABLE);
+            b.addAction(new Notification.Action.Builder(null, getString(R.string.browser_open), open).build());
+        }
         return b.setContentTitle(getString(R.string.app_name))
                 .setContentText(text)
                 .setStyle(new Notification.BigTextStyle().bigText(text))
@@ -640,6 +666,7 @@ public class BridgeService extends Service {
     @Override
     public void onDestroy() {
         TakeControl.freeze();
+        BrowserRpc.serviceStopped();
         running = false;
         if (instance == this) instance = null;
         BridgeState.update(bs -> {

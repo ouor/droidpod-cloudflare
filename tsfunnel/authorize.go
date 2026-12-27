@@ -286,8 +286,6 @@ type consentData struct {
 	State               string
 	CodeChallenge       string
 	CodeChallengeMethod string
-	Scope               string
-	ReadOnly            bool
 	Error               string
 	Fatal               bool
 }
@@ -325,16 +323,6 @@ dt{color:#9aa4b0;font-size:12px;margin-bottom:2px}
 dd{margin:0 0 10px;color:#e6edf3;word-break:break-all;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px}
 dd:last-child{margin-bottom:0}
 label{display:block;font-size:13px;font-weight:600;color:#e6edf3;margin-bottom:8px}
-fieldset.scopes{border:0;margin:0 0 18px;padding:0}
-fieldset.scopes legend{font-size:13px;font-weight:600;color:#e6edf3;margin-bottom:8px;padding:0}
-.opt{display:flex;gap:10px;align-items:flex-start;padding:11px 12px;border:1px solid #2a3038;border-radius:10px;background:#141619;cursor:pointer;margin-bottom:8px;font-weight:400;transition:border-color .12s ease,background-color .12s ease}
-.opt:last-child{margin-bottom:0}
-.opt:hover{border-color:#3b434f}
-.opt:has(input:checked){border-color:#3fb950;background:rgba(63,185,80,.08)}
-.opt input[type=radio]{margin:3px 0 0;width:16px;height:16px;flex:none;accent-color:#3fb950}
-.opt-t{display:block;font-size:13.5px;font-weight:600;color:#f1f3f5;line-height:1.35}
-.opt-d{display:block;font-size:12px;color:#9aa4b0;margin-top:2px;line-height:1.45}
-.opt code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;color:#8b96a3;margin-left:6px;font-weight:400}
 input[type=text]{width:100%;padding:14px;border-radius:10px;border:1px solid #353d47;background:#141619;color:#f1f3f5;caret-color:#3fb950;font:700 26px ui-monospace,SFMono-Regular,Menlo,monospace;font-variant-numeric:tabular-nums;letter-spacing:.26em;text-align:center}
 input[type=text]::placeholder{color:#8b96a3}
 input[type=text]:focus{outline:2px solid #3fb950;outline-offset:1px;border-color:transparent}
@@ -362,12 +350,8 @@ func consentHeadHTML(cat *catalog) string {
 // consentIntroHTML escapes both the translation template and the client name
 // before placing the client name inside <strong>, so a translation cannot
 // inject HTML.
-func consentIntroHTML(cat *catalog, clientName, scope string) string {
-	key := "consent_intro_read"
-	if scopeAllowsControl(scope) {
-		key = "consent_intro_full"
-	}
-	tmpl := esc(cat.T(key))
+func consentIntroHTML(cat *catalog, clientName string) string {
+	tmpl := esc(cat.T("consent_intro_full"))
 	strongName := "<strong>" + esc(clientName) + "</strong>"
 	if strings.Contains(tmpl, "%s") {
 		return strings.Replace(tmpl, "%s", strongName, 1)
@@ -386,14 +370,14 @@ func renderConsent(w http.ResponseWriter, status int, cat *catalog, d consentDat
 	} else {
 		name := esc(d.ClientName)
 		b.WriteString(consentBrandMark + "<h1>" + esc(cat.T("consent_heading")) + "</h1></div>\n")
-		b.WriteString("<p>" + consentIntroHTML(cat, d.ClientName, d.Scope) + "</p>\n")
+		b.WriteString("<p>" + consentIntroHTML(cat, d.ClientName) + "</p>\n")
 		b.WriteString("<dl>\n<dt>" + esc(cat.T("label_client")) + "</dt><dd>" + name + "</dd>\n")
 		if d.UserCode != "" {
 			b.WriteString("<dt>" + esc(cat.T("label_request_code")) + "</dt><dd>" + esc(d.UserCode) + "</dd>")
 		} else {
 			b.WriteString("<dt>" + esc(cat.T("label_returns_to")) + "</dt><dd>" + esc(d.RedirectURI) + "</dd>\n")
 		}
-		b.WriteString("<dt>" + esc(cat.T("label_permissions")) + "</dt><dd>" + esc(d.Scope) + "</dd>\n</dl>\n")
+		b.WriteString("</dl>\n")
 		if d.Error != "" {
 			b.WriteString(`<div class="err" role="alert">` + esc(d.Error) + "</div>\n")
 		}
@@ -408,20 +392,9 @@ func renderConsent(w http.ResponseWriter, status int, cat *catalog, d consentDat
 				{"state", d.State},
 				{"code_challenge", d.CodeChallenge},
 				{"code_challenge_method", d.CodeChallengeMethod},
-				{"scope", d.Scope},
 			} {
 				b.WriteString(`<input type="hidden" name="` + f[0] + `" value="` + esc(f[1]) + `">` + "\n")
 			}
-		}
-		if scopeAllowsControl(d.Scope) {
-			fullChecked, readChecked := " checked", ""
-			if d.ReadOnly {
-				fullChecked, readChecked = "", " checked"
-			}
-			b.WriteString(`<fieldset class="scopes"><legend>` + esc(cat.T("scope_choose_label")) + `</legend>`)
-			b.WriteString(`<label class="opt"><input type="radio" name="grant_scope" value="` + scopeFull + `"` + fullChecked + `><span><span class="opt-t">` + esc(cat.T("scope_full_title")) + `<code>` + scopeFull + `</code></span><span class="opt-d">` + esc(cat.T("scope_full_desc")) + `</span></span></label>`)
-			b.WriteString(`<label class="opt"><input type="radio" name="grant_scope" value="` + scopeRead + `"` + readChecked + `><span><span class="opt-t">` + esc(cat.T("scope_read_title")) + `<code>` + scopeRead + `</code></span><span class="opt-d">` + esc(cat.T("scope_read_desc")) + `</span></span></label>`)
-			b.WriteString(`</fieldset>` + "\n")
 		}
 		autofocus := ""
 		if d.Error != "" {
@@ -433,9 +406,7 @@ func renderConsent(w http.ResponseWriter, status int, cat *catalog, d consentDat
 <label style="display:flex;gap:10px;align-items:flex-start;font-weight:400;margin-top:16px"><input type="checkbox" name="remember_owner" value="1" style="margin-top:2px;width:18px;height:18px;flex:none;accent-color:#3fb950"><span>` + esc(cat.T("remember_owner_label")) + `</span></label>
 <p class="hint">` + esc(cat.T("remember_owner_hint")) + `</p>
 <button type="submit">` + esc(cat.T("btn_approve")) + `</button>`)
-		if d.UserCode != "" {
-			b.WriteString(`<button style="background:#353d47" name="deny" value="1" formnovalidate>` + esc(cat.T("btn_decline")) + `</button>`)
-		}
+		b.WriteString(`<button style="background:#353d47" name="deny" value="1" formnovalidate>` + esc(cat.T("btn_decline")) + `</button>`)
 		b.WriteString("</form>")
 	}
 	writeConsentPage(w, status, cat, b.String(), d.UserCode != "")
@@ -528,6 +499,7 @@ func (a *App) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 	cat := catalogForRequest(r)
 	// Request parameters come from the query on GET and from the form the
 	// consent page posts back, so one reader covers both.
+	gen := a.authGen.Load()
 	if a.isPaused() {
 		// The kill switch also closes the door to new clients, before any
 		// request parameter is looked at.
@@ -544,7 +516,7 @@ func (a *App) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 		}
 		r.Body = io.NopCloser(bytes.NewReader(raw))
 	}
-	if err := r.ParseForm(); err != nil || len(r.Form["scope"]) > 1 || len(r.PostForm["grant_scope"]) > 1 {
+	if err := r.ParseForm(); err != nil || len(r.PostForm["deny"]) > 1 {
 		renderConsent(w, http.StatusBadRequest, cat, consentData{Fatal: true, Error: cat.T("err_body_unreadable")})
 		return
 	}
@@ -554,15 +526,9 @@ func (a *App) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 		State:               r.Form.Get("state"),
 		CodeChallenge:       r.Form.Get("code_challenge"),
 		CodeChallengeMethod: r.Form.Get("code_challenge_method"),
-		Scope:               r.Form.Get("scope"),
 	}
-	// What is shown, approved and stored is the scope DroidPod enforces, not
-	// the raw request.
-	d.Scope = normalizeScope(d.Scope)
-
 	// The client and its redirect target are checked before anything else:
 	// until they are known-good, errors must not be sent to redirect_uri.
-	gen := a.authGen.Load()
 	a.mu.Lock()
 	client, known := a.state.Clients[d.ClientID]
 	registeredCount := len(a.state.Clients)
@@ -601,41 +567,50 @@ func (a *App) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	granted, ok := resolveGrantedScope(d.Scope, r.PostForm.Get("grant_scope"))
-	if !ok {
-		renderConsent(w, http.StatusBadRequest, cat, consentData{Fatal: true, Error: cat.T("err_body_unreadable")})
-		return
-	}
-	d.ReadOnly = scopeAllowsControl(d.Scope) && granted == scopeRead
-
-	if !a.approvePairing(w, cat, d, r.PostForm.Get("pairing_code")) {
-		return
-	}
 	u, err := url.Parse(d.RedirectURI)
 	if err != nil {
 		renderConsent(w, http.StatusBadRequest, cat, consentData{Fatal: true, Error: cat.T("err_redirect_invalid")})
 		return
 	}
-	code := randomB64(24)
-	if !a.unlessRevoked(gen, func() {
-		// Only when the owner asked for it does this browser stay signed in
-		// as the owner (/approve). The box is unticked by default: a browser
-		// on the phone itself must never hold the cookie, since an agent
-		// driving the phone could then approve its own requests.
-		if r.PostForm.Get("remember_owner") == "1" {
-			a.issueOwnerSession(w, r, "oauth")
+	if r.PostForm.Get("deny") == "1" {
+		q := u.Query()
+		q.Set("error", "access_denied")
+		if d.State != "" {
+			q.Set("state", d.State)
 		}
+		u.RawQuery = q.Encode()
+		http.Redirect(w, r, u.String(), http.StatusFound)
+		return
+	}
+	if !a.approvePairing(w, cat, d, r.PostForm.Get("pairing_code")) {
+		return
+	}
+	code := randomB64(24)
+	issued := false
+	if !a.unlessRevoked(gen, func() {
 		a.mu.Lock()
+		// A single-client revoke can race the phone's pairing-code lookup.
+		if _, registered := a.state.Clients[d.ClientID]; !registered || a.isPaused() || gen != a.authGen.Load() {
+			a.mu.Unlock()
+			return
+		}
 		a.authCodes[code] = AuthCodeRecord{
 			ClientID:      d.ClientID,
 			RedirectURI:   d.RedirectURI,
 			CodeChallenge: d.CodeChallenge,
-			Scope:         granted,
 			ExpiresAt:     a.now().Add(authCodeTTL).UnixMilli(),
 		}
 		a.mu.Unlock()
-		a.recordPaired(d.ClientID, client.ClientName, granted)
-	}) {
+		issued = true
+		// Only when the owner asked for it does this browser stay signed in
+		// as the owner (/take). The box is unticked by default: a browser
+		// on the phone itself must never hold the cookie, since an agent
+		// driving the phone could then act as the owner.
+		if r.PostForm.Get("remember_owner") == "1" {
+			a.issueOwnerSession(w, r, "oauth")
+		}
+		a.recordPaired(d.ClientID, client.ClientName)
+	}) || !issued {
 		log.Printf("[OAuth] Rejected authorization: access was revoked meanwhile (client=%s)", d.ClientID)
 		renderConsent(w, http.StatusBadRequest, cat, consentData{Fatal: true, Error: cat.T("err_client_unregistered")})
 		return

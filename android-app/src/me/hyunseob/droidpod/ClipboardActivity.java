@@ -11,6 +11,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.PersistableBundle;
 import android.os.SystemClock;
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -20,6 +21,8 @@ import org.json.JSONObject;
 /** Android 10+ lets an ordinary app read the clipboard only with window focus.
  * A read briefly opens a separate task. Writes never take focus. */
 public final class ClipboardActivity extends Activity {
+    private enum Purpose { READ, PHONE_PASTE, PAGE_PASTE }
+    private static final int MAX_PAGE_BYTES = 64 * 1024;
     private static final int MAX_MS = 2000;
     private static final int CLOSE_MS = 500;
     private static final String REQUEST_ID = "clipboard_request";
@@ -31,11 +34,15 @@ public final class ClipboardActivity extends Activity {
         final CountDownLatch done = new CountDownLatch(1);
         final CountDownLatch closed = new CountDownLatch(1);
         final long deadline;
+        final Purpose purpose;
         volatile boolean cancelled;
-        JSONObject result;
+        String result;
         BridgeException error;
 
-        Request(long deadline) { this.deadline = deadline; }
+        Request(long deadline, Purpose purpose) {
+            this.deadline = deadline;
+            this.purpose = purpose;
+        }
     }
 
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -54,9 +61,30 @@ public final class ClipboardActivity extends Activity {
     }
 
     static JSONObject read(Context ctx, long deadline) throws Exception {
-        if (Build.VERSION.SDK_INT < 29) return readFocused(ctx);
-        Request r = new Request(Math.min(deadline, SystemClock.uptimeMillis() + MAX_MS));
-        pending.set(r);
+        return readReceipt(inspect(ctx, deadline, Purpose.READ));
+    }
+
+    static void checkPaste(Context ctx, long deadline) throws Exception {
+        inspect(ctx, deadline, Purpose.PHONE_PASTE);
+    }
+
+    // Only the page input path gets this value. Never put it in an RPC object or an intent.
+    static String pagePaste(Context ctx, long deadline) throws Exception {
+        PhoneAccessibilityService ax = PhoneAccessibilityService.instance;
+        if (ax == null) throw AccessibilityMonitor.disconnected(ctx);
+        ax.guardScreen(false, deadline);
+        ax.guardInput(false);
+        return inspect(ctx, deadline, Purpose.PAGE_PASTE);
+    }
+
+    private static String inspect(Context ctx, long deadline, Purpose purpose) throws Exception {
+        // A background service may see no description until the activity has focus.
+        if (Build.VERSION.SDK_INT < 29 || purpose != Purpose.READ
+                && ctx.getSystemService(ClipboardManager.class).getPrimaryClipDescription() != null) {
+            return inspectFocused(ctx, purpose);
+        }
+        Request r = new Request(Math.min(deadline, SystemClock.uptimeMillis() + MAX_MS), purpose);
+        if (!pending.compareAndSet(null, r)) throw unavailable();
         try {
             ctx.startActivity(new Intent(ctx, ClipboardActivity.class)
                     .putExtra(REQUEST_ID, r.id)
@@ -84,23 +112,44 @@ public final class ClipboardActivity extends Activity {
     }
 
     static JSONObject readFocused(Context ctx) throws Exception {
+        return readReceipt(inspectFocused(ctx, Purpose.READ));
+    }
+
+    private static JSONObject readReceipt(String text) throws Exception {
+        return new JSONObject().put("outcome", "sent").put("action", "read").put("text", text);
+    }
+
+    private static String inspectFocused(Context ctx, Purpose purpose) throws BridgeException {
         ClipData clip = ctx.getSystemService(ClipboardManager.class).getPrimaryClip();
-        if (clip == null || clip.getItemCount() == 0) throw unavailable();
+        boolean page = purpose == Purpose.PAGE_PASTE;
+        boolean paste = purpose != Purpose.READ;
+        if (clip == null || clip.getItemCount() == 0) {
+            if (page) throw BridgeException.notSent("clipboard_empty", "The clipboard is empty.");
+            throw unavailable();
+        }
         // Never coerce a URI or intent into text or open a content provider.
-        CharSequence raw = clip.getItemAt(0).getText();
-        if (raw == null) throw unavailable();
-        PersistableBundle extras = clip.getDescription().getExtras();
+        ClipData.Item item = clip.getItemAt(0);
+        CharSequence raw = item.getText();
+        if (raw == null || paste && (clip.getItemCount() != 1 || item.getUri() != null || item.getIntent() != null)) {
+            if (page) throw BridgeException.notSent("invalid_state", "Copy one text item before pasting.");
+            throw unavailable();
+        }
         String text = raw.toString();
+        if (page && text.isEmpty()) throw BridgeException.notSent("clipboard_empty", "The clipboard is empty.");
+        if (page && (text.length() > MAX_PAGE_BYTES || text.getBytes(StandardCharsets.UTF_8).length > MAX_PAGE_BYTES)) {
+            throw BridgeException.notSent("invalid_state", "The clipboard item is too large to paste.");
+        }
+        PersistableBundle extras = clip.getDescription().getExtras();
         Prefs.getPairingCode(ctx);
         Prefs.webhookUrl(ctx);
         String authKey = ctx.getSharedPreferences(Prefs.PREFS, MODE_PRIVATE).getString(Prefs.KEY_AUTHKEY, "");
         if (text.contains("tskey-") || (!authKey.isEmpty() && text.contains(authKey))
-                || (extras != null && extras.getBoolean(SENSITIVE))
+                || (extras != null && extras.getBoolean(SENSITIVE) && (!paste || Prefs.sensitiveGuardEnabled(ctx)))
                 || !text.equals(Prefs.redactOwnSecrets(text))
                 || (Prefs.sensitiveGuardEnabled(ctx) && GuardText.matches(text, NotificationBridgeService.protectedTexts()))) {
             throw BridgeException.guarded("clipboard_protected", "Protected clipboard content.");
         }
-        return new JSONObject().put("outcome", "sent").put("action", "read").put("text", text);
+        return purpose == Purpose.PHONE_PASTE ? "" : text;
     }
 
     @Override protected void onCreate(Bundle state) {
@@ -126,7 +175,7 @@ public final class ClipboardActivity extends Activity {
             if (ax == null) throw AccessibilityMonitor.disconnected(this);
             ax.guardScreen(false); // This activity itself is now in front.
             ax.guardInput(false);
-            request.result = readFocused(this);
+            request.result = inspectFocused(this, request.purpose);
         } catch (BridgeException e) {
             request.error = e;
         } catch (Exception e) {

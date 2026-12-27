@@ -219,8 +219,8 @@ func TestTakeRTCRevoke(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("RTC channel stayed open after revocation")
 	}
-	if _, err := io.Copy(io.Discard, stream.Body); err != nil || !a.take.blocked() {
-		t.Fatalf("revocation failed to freeze viewer: %v", err)
+	if _, err := io.Copy(io.Discard, stream.Body); err != nil || a.take.blocked() {
+		t.Fatalf("revocation failed to end viewer: %v", err)
 	}
 	post("rtc", view, 401)
 	post("release", view, 401)

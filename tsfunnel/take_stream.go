@@ -87,14 +87,14 @@ func (a *App) serveTakeStream(w http.ResponseWriter, r *http.Request, owner stri
 	defer rc.SetWriteDeadline(time.Time{})
 	m = takeMessage{Session: m.Session, stream: s}
 	path := 0
-	var previousSeq uint64
+	var previousSeq, version uint64
 	lockPending := false
 	for {
 		t.mu.Lock()
-		if path != s.path {
-			path, m.ScreenshotID = s.path, ""
+		if path != s.path || version != t.version {
+			path, m.ScreenshotID, m.After, version = s.path, "", 0, t.version
 		}
-		peer, route := s.peer, s.route
+		peer, route, browser := s.peer, s.route, t.browser
 		t.mu.Unlock()
 		started := time.Now()
 		data, code := a.takeOperation(r.Context(), "frame", owner, m)
@@ -113,7 +113,12 @@ func (a *App) serveTakeStream(w http.ResponseWriter, r *http.Request, owner stri
 			if path != 1 {
 				frame.Route = route
 			}
-			if frame.RetryMS > 0 {
+			if browser {
+				if frame.ID != 0 {
+					m.After = frame.ID
+				}
+				wait = time.Until(started.Add(80 * time.Millisecond))
+			} else if frame.RetryMS > 0 {
 				wait = time.Duration(frame.RetryMS) * time.Millisecond
 				data = nil
 			} else {
@@ -128,6 +133,7 @@ func (a *App) serveTakeStream(w http.ResponseWriter, r *http.Request, owner stri
 			}
 		case "blocked_app", "blocked_notification", "protected_ui", "screenshot_consent", "screen_off", "device_locked", "accessibility_disabled", "screenshot_failed", "stale_screenshot":
 			m.ScreenshotID = ""
+			m.After = 0
 			switch {
 			case code == "stale_screenshot":
 				// Earlier open tabs treat stale_screenshot as a protected

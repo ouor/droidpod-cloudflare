@@ -50,9 +50,11 @@ final class Bridge {
 
     JSONObject dispatch(String action, String params) {
         try {
+            JSONObject input = new JSONObject(params);
+            if (!input.has(RpcDispatcher.PARAM_CALLER_ID)) input.put(RpcDispatcher.PARAM_CALLER_ID, "client");
             return ReflectionHelpers.callInstanceMethod(service.rpc, "dispatch",
                     ClassParameter.from(String.class, action),
-                    ClassParameter.from(JSONObject.class, new JSONObject(params)),
+                    ClassParameter.from(JSONObject.class, input),
                     ClassParameter.from(long.class, SystemClock.uptimeMillis() + 5000L),
                     ClassParameter.from(String.class, "Claude"),
                     ClassParameter.from(long.class, 30_000L));
@@ -94,7 +96,7 @@ final class Bridge {
 
     private static String lastJournalEntry() {
         try {
-            JSONArray all = ReflectionHelpers.callStaticMethod(RpcDispatcher.class, "journalJson");
+            JSONArray all = ReflectionHelpers.callStaticMethod(RpcDispatcher.class, "journalJson", ClassParameter.from(String.class, "client"));
             return all.length() == 0 ? "(empty)" : all.getJSONObject(all.length() - 1).toString();
         } catch (Exception e) {
             throw new RuntimeException(e);

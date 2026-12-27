@@ -162,7 +162,10 @@ final class Transcript {
     private static Map<String, String> prefs() {
         Map<String, String> out = new TreeMap<>();
         for (Map.Entry<String, ?> e : TestApp.prefs().getAll().entrySet()) {
-            out.put(e.getKey(), String.valueOf(e.getValue()));
+            String value = String.valueOf(e.getValue());
+            // When the owner's private sessions were, by the clock of the machine that runs the test.
+            if (e.getKey().startsWith("take_private_")) value = value.replaceAll("\\d+", "<time>");
+            out.put(e.getKey(), value);
         }
         return out;
     }

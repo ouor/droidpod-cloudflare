@@ -1,0 +1,240 @@
+> open the app
+  starts service: .BridgeService
+> tap "Settings"
+== never used
+ScrollView
+  LinearLayout pad=20,16,20,32
+    LinearLayout
+      LinearLayout
+        Image
+        Text "DroidPod" color=#FFF1F3F5 size=20
+        LinearLayout bg=#FF1E2227 stroke=#FF2A3038/1 pad=3,3,3,3
+          Text "Home" color=#FF9AA4B0 size=13 plain bg=#00000000 pad=14,8,14,8 tappable
+          Text "Settings" color=#FFFFFFFF size=13 highlighted bg=#FF2D333B pad=14,8,14,8 tappable
+      LinearLayout top=18
+        LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18
+          Text "Network" color=#FFF1F3F5 size=16
+          LinearLayout bg=#FF141619 stroke=#FF2A3038/1 pad=3,3,3,3 top=12
+            Text "Public Funnel" color=#FFFFFFFF size=13 highlighted bg=#FF1F7A31 pad=10,10,10,10 tappable
+            Text "Tailnet Only" color=#FF9AA4B0 size=13 plain bg=#00000000 pad=10,10,10,10 tappable
+          Text "Public Funnel: for Claude, ChatGPT, Meta Muse · Tailnet Only: private to your Tailscale devices" color=#FF9AA4B0 size=12 top=8
+          Button "Connection diagnostics" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 top=12 tappable
+          View bg=#FF2A3038 top=16
+          Text "Tailscale hostname" color=#FF9AA4B0 size=13 top=14
+          LinearLayout top=8
+            Field "droidpod" hint="" color=#FFF1F3F5 size=14 bg=#FF141619 stroke=#FF353D47/1 pad=12,0,12,0
+            Button "Save & Restart" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
+          View bg=#FF2A3038 top=16
+          LinearLayout top=14
+            LinearLayout
+              Text "Tailscale node" color=#FFF1F3F5 size=14
+              Text "Clears local Tailscale sign-in state and cached certificates to recover from login errors. Permissions, paired clients, saved scripts and recent activity stay saved." color=#FF9AA4B0 size=12 top=2
+            Button "Reset" color=#FFF87171 size=13 bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
+        LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=14
+          Text "Display" color=#FFF1F3F5 size=16
+          LinearLayout top=14
+            LinearLayout
+              Text "Keep screen on while controlling" color=#FFF1F3F5 size=14
+              Text "Keeps an unlocked screen on for up to 30 seconds after each control action. Reading does not extend it. Pause releases it immediately." color=#FF9AA4B0 size=12 top=2
+            Switch "" color=#FFFFFFFF size=14 on desc="Keep screen on while controlling"
+          View bg=#FF2A3038 top=16
+          LinearLayout top=14
+            LinearLayout
+              Text "AMOLED black screen" color=#FFF1F3F5 size=14
+              Text "Remote control continues until the screen sleeps. Double-tap to exit. Press Volume Down twice to pause access while the screen is black." color=#FF9AA4B0 size=12 top=2
+            Button "Start" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
+        LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=14
+          LinearLayout
+            Text "Notification webhook" color=#FFF1F3F5 size=16
+            Text "Off" color=#FF9AA4B0 size=12
+          Text "Pushes each new notification as JSON to a public or tailnet endpoint." color=#FF9AA4B0 size=12 top=4
+          Text "Webhook URL" color=#FF9AA4B0 size=13 top=14
+          Field "" hint="https://example.com/hook" color=#FFF1F3F5 size=14 bg=#FF141619 stroke=#FF353D47/1 pad=12,0,12,0 top=6
+          Text "Signing secret (optional)" color=#FF9AA4B0 size=13 top=12
+          Field "" hint="Signs each delivery with HMAC-SHA256" color=#FFF1F3F5 size=14 bg=#FF141619 stroke=#FF353D47/1 pad=12,0,12,0 top=6
+          Text "Apps filter (optional)" color=#FF9AA4B0 size=13 top=12
+          Field "" hint="com.whatsapp, com.kakao.talk" color=#FFF1F3F5 size=14 bg=#FF141619 stroke=#FF353D47/1 pad=12,0,12,0 top=6
+          Text "Leave blank to send every app allowed by Sensitive App Guard." color=#FF9AA4B0 size=12 top=6
+          LinearLayout top=14
+            Button "Save" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
+            Button "Send Test" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
+          Text "Off. Add a URL to push new notifications as they arrive." color=#FF9AA4B0 size=12 top=10
+        LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=14
+          Text "Managed Browser" color=#FFF1F3F5 size=16
+          Text "Paired clients share this browser and its signed-in sites, one task at a time. It works with the screen off. Scripts previously run in an existing tab may still observe your input. Open a fresh tab before entering passwords or sensitive codes." color=#FF9AA4B0 size=12 top=4
+          LinearLayout top=14
+            LinearLayout
+              Text "Let agents use the browser" color=#FFF1F3F5 size=14
+              Text "Switching it off closes every tab at once. It can only be switched on again here." color=#FF9AA4B0 size=12 top=2
+            Switch "" color=#FFFFFFFF size=14 on desc="Let agents use the browser"
+          LinearLayout top=10
+            LinearLayout
+              Text "Floating browser preview" color=#FFF1F3F5 size=14
+              Text "Watch agent tasks in a small window. Tap to open full screen or drag to move it." color=#FF9AA4B0 size=12 top=2
+            Switch "" color=#FFFFFFFF size=14 on desc="Floating browser preview"
+          Button "Open browser" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 top=10 tappable
+          LinearLayout top=14
+            LinearLayout
+              Text "Status" color=#FFF1F3F5 size=14
+              Text "Not in use" color=#FF9AA4B0 size=12 top=2
+          View bg=#FF2A3038 top=14
+          LinearLayout top=14
+            LinearLayout
+              Text "Open-source licenses" color=#FFF1F3F5 size=14
+              Text "The browser runs on Cefrium (LGPL-3.0-or-later), which includes CEF and Chromium (BSD-3-Clause)." color=#FF9AA4B0 size=12 top=2
+            Text "View" color=#FF56D364 size=13 pad=10,8,2,8 tappable
+        LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=14
+          Text "Scripts" color=#FFF1F3F5 size=16
+          Text "Paired clients can run, save and delete TypeScript scripts. DroidPod checks types before each run and save. Tap a saved script to inspect or delete it." color=#FF9AA4B0 size=12 top=4
+          Text "Stop all running scripts" color=#FFF0B072 size=13 pad=10,8,2,8 top=6 disabled alpha=0.4 tappable
+        LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=14
+          Text "Updates" color=#FFF1F3F5 size=16
+          LinearLayout top=14
+            LinearLayout
+              Text "DroidPod version" color=#FFF1F3F5 size=14
+              Text "This phone has <version>. No check yet." color=#FF9AA4B0 size=12 top=2
+            Button "Check now" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
+          View bg=#FF2A3038 top=14
+          LinearLayout top=14
+            LinearLayout
+              Text "Look for new versions" color=#FFF1F3F5 size=14
+              Text "Asks GitHub once a day which release is the latest. GitHub sees this phone's IP address and nothing else about it." color=#FF9AA4B0 size=12 top=2
+            Switch "" color=#FFFFFFFF size=14 on desc="Look for new versions"
+          View bg=#FF2A3038 top=14
+          LinearLayout top=14
+            LinearLayout
+              Text "Let agents update DroidPod" color=#FFF1F3F5 size=14
+              Text "Any paired agent can check for updates and install the latest official release. It cannot choose another file." color=#FF9AA4B0 size=12 top=2
+            Switch "" color=#FFFFFFFF size=14 on desc="Let agents update DroidPod"
+        LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=14
+          LinearLayout tappable
+            Text "System checks" color=#FFF1F3F5 size=16
+            Text "5/5 ready · Show" color=#FF56D364 size=13
+        Text "DroidPod v<version> · OAuth 2.0 (PKCE S256) · Standalone tsnet" color=#FF8B96A3 size=12 top=20
+> tap "Let agents use the browser"
+  pref browser_enabled: null -> false
+== switched off (changes)
+                Text "Switching it off closes every tab at once. It can only be switched on again here." color=#FF9AA4B0 size=12 top=2
+-             Switch "" color=#FFFFFFFF size=14 on desc="Let agents use the browser"
++             Switch "" color=#FFFFFFFF size=14 off desc="Let agents use the browser"
+  ...
+                Text "Watch agent tasks in a small window. Tap to open full screen or drag to move it." color=#FF9AA4B0 size=12 top=2
+-             Switch "" color=#FFFFFFFF size=14 on desc="Floating browser preview"
+-           Button "Open browser" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 top=10 tappable
++             Switch "" color=#4DFFFFFF size=14 on desc="Floating browser preview" disabled alpha=0.4
++           Button "Open browser" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 top=10 disabled alpha=0.4 tappable
+  ...
+                Text "Status" color=#FFF1F3F5 size=14
+-               Text "Not in use" color=#FF9AA4B0 size=12 top=2
++               Text "Off. Agents cannot open pages." color=#FF9AA4B0 size=12 top=2
+> tap "Let agents use the browser"
+  pref browser_enabled: false -> true
+== and on again (changes)
+                Text "Switching it off closes every tab at once. It can only be switched on again here." color=#FF9AA4B0 size=12 top=2
+-             Switch "" color=#FFFFFFFF size=14 off desc="Let agents use the browser"
++             Switch "" color=#FFFFFFFF size=14 on desc="Let agents use the browser"
+  ...
+                Text "Watch agent tasks in a small window. Tap to open full screen or drag to move it." color=#FF9AA4B0 size=12 top=2
+-             Switch "" color=#4DFFFFFF size=14 on desc="Floating browser preview" disabled alpha=0.4
+-           Button "Open browser" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 top=10 disabled alpha=0.4 tappable
++             Switch "" color=#FFFFFFFF size=14 on desc="Floating browser preview"
++           Button "Open browser" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 top=10 tappable
+  ...
+                Text "Status" color=#FFF1F3F5 size=14
+-               Text "Off. Agents cannot open pages." color=#FF9AA4B0 size=12 top=2
++               Text "Not in use" color=#FF9AA4B0 size=12 top=2
+> an agent opens a page
+  pref browser_owner_hold: null -> false
+  pref browser_profile: null -> 1
+  pref browser_used: null -> true
+== an agent at work (changes)
+                Text "Status" color=#FFF1F3F5 size=14
+-               Text "Not in use" color=#FF9AA4B0 size=12 top=2
++               Text "An agent is using it" color=#FF56D364 size=12 top=2
++             Button "Stop" color=#FFF87171 size=13 bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
++           LinearLayout top=14
++             LinearLayout
++               Text "Cookies and site data" color=#FFF1F3F5 size=14
++               Text "What sites have stored, sign-ins included. Clearing it stops the browser first." color=#FF9AA4B0 size=12 top=2
++             Button "Clear" color=#FFF87171 size=13 bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
+> tap "Stop"
+  dialog: "Stop the browser?" / "This ends the task and closes every tab, including yours. Paired clients can start a new task. Site data stays on this phone." [Cancel | Stop]
+> dismiss the dialog ("Cancel")
+== Stop asks first (changes)
+(nothing changed)
+> tap "Stop"
+  dialog: "Stop the browser?" / "This ends the task and closes every tab, including yours. Paired clients can start a new task. Site data stays on this phone." [Cancel | Stop]
+> confirm the dialog ("Stop")
+  toast: "The browser was stopped."
+== stopped (changes)
+                Text "Status" color=#FFF1F3F5 size=14
+-               Text "An agent is using it" color=#FF56D364 size=12 top=2
+-             Button "Stop" color=#FFF87171 size=13 bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
++               Text "Not in use. Paired clients share saved sign-ins." color=#FF9AA4B0 size=12 top=2
+> tap "Clear"
+  dialog: "Clear the browser's data?" / "All its tabs close, and its cookies and site data are deleted. Agents then have to sign in to sites again." [Cancel | Clear]
+> confirm the dialog ("Clear")
+  pref browser_profile: 1 -> 2
+  pref browser_used: true -> false
+  toast: "The browser's cookies and site data were deleted."
+== cleared (changes)
+                Text "Status" color=#FFF1F3F5 size=14
+-               Text "Not in use. Paired clients share saved sign-ins." color=#FF9AA4B0 size=12 top=2
+-           LinearLayout top=14
+-             LinearLayout
+-               Text "Cookies and site data" color=#FFF1F3F5 size=14
+-               Text "What sites have stored, sign-ins included. Clearing it stops the browser first." color=#FF9AA4B0 size=12 top=2
+-             Button "Clear" color=#FFF87171 size=13 bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
++               Text "Not in use" color=#FF9AA4B0 size=12 top=2
+> the agent asks for the owner
+  pref browser_used: false -> true
+== waiting for the owner (changes)
+                Text "Status" color=#FFF1F3F5 size=14
+-               Text "Not in use" color=#FF9AA4B0 size=12 top=2
++               Text "An agent waits for you to take over" color=#FFF0B072 size=12 top=2
++             Button "Stop" color=#FFF87171 size=13 bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
++           LinearLayout top=14
++             LinearLayout
++               Text "Cookies and site data" color=#FFF1F3F5 size=14
++               Text "What sites have stored, sign-ins included. Clearing it stops the browser first." color=#FF9AA4B0 size=12 top=2
++             Button "Clear" color=#FFF87171 size=13 bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
+> the owner takes over
+  pref browser_owner_hold: false -> true
+  pref take_browser_blocked: null -> true
+  pref take_private_since: null -> <time>
+== the owner has control (changes)
+            Text "Settings" color=#FFFFFFFF size=13 highlighted bg=#FF2D333B pad=14,8,14,8 tappable
++       Button "Take Control · End private session" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 top=12 tappable
+  ...
+                Text "Status" color=#FFF1F3F5 size=14
+-               Text "An agent waits for you to take over" color=#FFF0B072 size=12 top=2
++               Text "You have control. Agents are kept out of the phone too." color=#FFF0B072 size=12 top=2
+> the owner's viewer is gone
+== nobody has control (changes)
+                Text "Status" color=#FFF1F3F5 size=14
+-               Text "You have control. Agents are kept out of the phone too." color=#FFF0B072 size=12 top=2
++               Text "Your viewer is disconnected. Agents are kept out of the phone until you come back or stop the browser." color=#FFF0B072 size=12 top=2
+> tap "Let agents use the browser"
+  pref browser_enabled: true -> false
+  pref browser_owner_hold: true -> false
+  pref take_browser_blocked: true -> false
+  pref take_private_intervals: null -> [<time>,<time>]
+  pref take_private_since: <time> -> null
+== switched off, which ends it all (changes)
+            Text "Settings" color=#FFFFFFFF size=13 highlighted bg=#FF2D333B pad=14,8,14,8 tappable
+-       Button "Take Control · End private session" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 top=12 tappable
+  ...
+                Text "Switching it off closes every tab at once. It can only be switched on again here." color=#FF9AA4B0 size=12 top=2
+-             Switch "" color=#FFFFFFFF size=14 on desc="Let agents use the browser"
++             Switch "" color=#FFFFFFFF size=14 off desc="Let agents use the browser"
+  ...
+                Text "Watch agent tasks in a small window. Tap to open full screen or drag to move it." color=#FF9AA4B0 size=12 top=2
+-             Switch "" color=#FFFFFFFF size=14 on desc="Floating browser preview"
+-           Button "Open browser" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 top=10 tappable
++             Switch "" color=#4DFFFFFF size=14 on desc="Floating browser preview" disabled alpha=0.4
++           Button "Open browser" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 top=10 disabled alpha=0.4 tappable
+  ...
+                Text "Status" color=#FFF1F3F5 size=14
+-               Text "Your viewer is disconnected. Agents are kept out of the phone until you come back or stop the browser." color=#FFF0B072 size=12 top=2
+-             Button "Stop" color=#FFF87171 size=13 bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
++               Text "Off. Agents cannot open pages." color=#FF9AA4B0 size=12 top=2

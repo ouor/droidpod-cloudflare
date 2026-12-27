@@ -67,8 +67,8 @@ func newScriptApp(t *testing.T, answer func(req bridgeRequest) any) (*App, *scri
 }
 
 var (
-	fullCaller = rpcCaller{ClientID: "client_full", ClientName: "Driver", Scope: scopeFull}
-	readCaller = rpcCaller{ClientID: "client_read", ClientName: "Reader", Scope: scopeRead}
+	fullCaller = rpcCaller{ClientID: "client_full", ClientName: "Driver"}
+	readCaller = rpcCaller{ClientID: "client_read", ClientName: "Reader"}
 )
 
 func runTestScript(t *testing.T, app *App, caller rpcCaller, code string, args map[string]any) map[string]any {
@@ -76,23 +76,38 @@ func runTestScript(t *testing.T, app *App, caller rpcCaller, code string, args m
 	if args == nil {
 		args = map[string]any{}
 	}
-	text, _ := callTool(t, app, withCaller(context.Background(), caller), "phone_script",
-		map[string]any{"code": code, "args": args, "timeout_ms": 5000})
+	// Dynamic values exercise validation at the host boundary.
+	const bindings = `const {read,wait,find,readField,click,type,scroll,drag,pinch,key,globalAction,openApp,openUrl,apps,notifications,notificationAction,replyNotification,readList,sleep,log,output}=phone as any;
+ `
+	text, _ := callTool(t, app, withCaller(t.Context(), caller), "run", map[string]any{"target": "phone", "code": bindings + code, "args": args, "timeout_ms": 5000})
 	return decode(t, text)
+}
+
+func TestFailureBeforePhoneLeaseDoesNotReadScreen(t *testing.T) {
+	a, b := newScriptApp(t, nil)
+	release, _, busy := a.lease.acquire(readCaller, "run", screenControl)
+	if busy != nil {
+		t.Fatal(busy)
+	}
+	defer release()
+	out := runTestScript(t, a, fullCaller, `throw new Error("before phone")`, nil)
+	if out["error_code"] != "script_error" || out["screen_summary"] != nil || len(b.list()) != 0 {
+		t.Fatal(out, b.list())
+	}
 }
 
 func TestScriptRunsStepsAndReturns(t *testing.T) {
 	app, b := newScriptApp(t, nil)
 	out := runTestScript(t, app, fullCaller, `
-		var st = status();
+		var st = read();
 		log("screen", st.screen_on, {a: 1});
-		console.log("second");
+		log("second");
 		click("OK");
 		output("name", args.who);
-		try { args.who = "x"; } catch (e) {}
+		try { (args as any).who = "x"; } catch (e:any) {}
 		output("frozen", args.who);
-		try { args.list.push(4); } catch (e) {}
-		try { args.deep.k = "x"; } catch (e) {}
+		try { (args as any).list.push(4); } catch (e:any) {}
+		try { (args as any).deep.k = "x"; } catch (e:any) {}
 		output("deep", args.list.length + ":" + args.deep.k + ":" + Object.isFrozen(args.deep));
 		return {done: true, n: 2};
 	`, map[string]any{"who": "kim", "list": []any{1, 2, 3}, "deep": map[string]any{"k": "v"}})
@@ -113,7 +128,7 @@ func TestScriptRunsStepsAndReturns(t *testing.T) {
 	if len(logs) != 2 || logs[0] != `screen true {"a":1}` || logs[1] != "second" {
 		t.Errorf("logs = %v", logs)
 	}
-	if got := strings.Join(b.list(), ","); got != "status,click" {
+	if got := strings.Join(b.list(), ","); got != "get_tree,click" {
 		t.Errorf("bridge actions = %s", got)
 	}
 	if b.params[1]["text"] != "OK" {
@@ -140,8 +155,8 @@ func TestScriptCatchesNonFatalErrors(t *testing.T) {
 		return nil
 	})
 	out := runTestScript(t, app, fullCaller, `
-		try { click("Close"); } catch (e) { output("code", e.code); output("outcome", e.outcome); output("hint", !!e.hint); output("call", e.call); }
-		try { wait({text: "Done", timeout_ms: 10}); } catch (e) { output("wait", e.code); }
+		try { click("Close"); } catch (e:any) { output("code", e.code); output("outcome", e.outcome); output("hint", !!e.hint); output("call", e.call); }
+		try { wait({text: "Done", timeout_ms: 10}); } catch (e:any) { output("wait", e.code); }
 		return "after";
 	`, nil)
 	if out["ok"] != true || out["result"] != "after" {
@@ -157,7 +172,7 @@ func TestScriptCatchesNonFatalErrors(t *testing.T) {
 
 	// Uncaught, the same error ends the script with its code.
 	out = runTestScript(t, app, fullCaller, `click("Close"); return 1;`, nil)
-	if out["ok"] != false || out["error_code"] != "no_match" || out["failed_call"] != "click" {
+	if out["ok"] != false || out["error_code"] != "no_match" || out["failed_call"] != "phone.click" {
 		t.Errorf("uncaught error = %v", out)
 	}
 }
@@ -172,11 +187,11 @@ func TestScriptFatalCodesCannotBeCaught(t *testing.T) {
 				return nil
 			})
 			out := runTestScript(t, app, fullCaller, `
-				try { click("A"); } catch (e) { output("caught", true); }
+				try { click("A"); } catch (e:any) { output("caught", true); }
 				click("B");
 				return "kept going";
 			`, nil)
-			if out["ok"] != false || out["error_code"] != code || out["failed_call"] != "click" {
+			if out["ok"] != false || out["error_code"] != code || out["failed_call"] != "phone.click" {
 				t.Fatalf("script = %v", out)
 			}
 			if len(out["outputs"].(map[string]any)) != 0 {
@@ -196,7 +211,7 @@ func TestScriptStopsOnUnknownOutcome(t *testing.T) {
 		}
 		return nil
 	})
-	out := runTestScript(t, app, fullCaller, `try { click("Send"); } catch (e) {} click("Send"); return 1;`, nil)
+	out := runTestScript(t, app, fullCaller, `try { click("Send"); } catch (e:any) {} click("Send"); return 1;`, nil)
 	if out["ok"] != false || out["outcome"] != outcomeUnknown || out["error_code"] != "action_timeout" {
 		t.Fatalf("script = %v", out)
 	}
@@ -207,10 +222,10 @@ func TestScriptStopsOnUnknownOutcome(t *testing.T) {
 
 func TestScriptTimeoutInterruptsLoopsAndSleep(t *testing.T) {
 	app, _ := newScriptApp(t, nil)
-	for _, code := range []string{`while (true) {}`, `try { while (true) {} } catch (e) { return "caught"; }`, `sleep(5000); sleep(5000); return 1;`} {
+	for _, code := range []string{`while (true) {}`, `try { while (true) {} } catch (e:any) { return "caught"; }`, `phone.sleep(5000); phone.sleep(5000); return 1;`} {
 		start := time.Now()
-		text, isError := callTool(t, app, withCaller(context.Background(), fullCaller), "phone_script",
-			map[string]any{"code": code, "timeout_ms": 1000})
+		text, isError := callTool(t, app, withCaller(context.Background(), fullCaller), "run",
+			map[string]any{"target": "phone", "code": code, "timeout_ms": 1000})
 		out := decode(t, text)
 		if !isError || out["error_code"] != "script_timeout" {
 			t.Errorf("%s: %v", code, out)
@@ -232,7 +247,7 @@ func TestScriptStopsWhenPaused(t *testing.T) {
 		t.Fatalf("script = %v", out)
 	}
 	// While paused nothing starts at all.
-	out = runTestScript(t, app, fullCaller, `return status();`, nil)
+	out = runTestScript(t, app, fullCaller, `return read();`, nil)
 	if out["ok"] != false || out["error_code"] != "paused" {
 		t.Errorf("script while paused = %v", out)
 	}
@@ -240,8 +255,8 @@ func TestScriptStopsWhenPaused(t *testing.T) {
 
 func TestScriptWithoutDeadlineAllowsLongInputSequence(t *testing.T) {
 	app, b := newScriptApp(t, nil)
-	text, failed := callTool(t, app, withCaller(context.Background(), fullCaller), "phone_script",
-		map[string]any{"code": "for (var i=0; i<125; i++) click('a');"})
+	text, failed := callTool(t, app, withCaller(context.Background(), fullCaller), "run",
+		map[string]any{"target": "phone", "code": "for (var i=0; i<125; i++) phone.click('a');"})
 	out := decode(t, text)
 	if failed || out["mutating_calls"] != float64(125) || b.count("click") != 125 {
 		t.Fatalf("script = %v", out)
@@ -251,10 +266,14 @@ func TestScriptWithoutDeadlineAllowsLongInputSequence(t *testing.T) {
 // Virtual time exercises both former cutoffs without slowing the suite.
 func TestScriptRunsPastOneMinute(t *testing.T) {
 	app, _ := newScriptApp(t, nil)
+	script, fail := newTSChecker().check(t.Context(), tsRequest{Target: "phone", Code: "for (var i=0; i<13; i++) phone.sleep(5000); return true;"})
+	if fail != nil {
+		t.Fatal(fail)
+	}
 	for _, timeout := range []time.Duration{0, 90 * time.Second} {
 		synctest.Test(t, func(t *testing.T) {
 			out := app.runScript(context.Background(), scriptOptions{
-				Code:    "for (var i=0; i<13; i++) sleep(5000); return true;",
+				Checked: &script,
 				Timeout: timeout,
 			})
 			if out["ok"] != true || out["result"] != true || out["duration_ms"] != int64(65000) {
@@ -275,10 +294,12 @@ func TestScriptOptionalDeadline(t *testing.T) {
 		t.Fatalf("explicit timeout: %v %s", d, msg)
 	}
 	app, _ := newScriptApp(t, nil)
-	for _, tool := range []string{"phone_script", "phone_run_script"} {
+	for _, inline := range []bool{true, false} {
 		for _, bad := range []any{nil, -1, 0, 1.5, 1e15, "5000"} {
 			args := map[string]any{"timeout_ms": bad}
-			if tool == "phone_script" {
+			tool := "run"
+			if inline {
+				args["target"] = "phone"
 				args["code"] = "return 1;"
 			} else {
 				args["name"] = "job"
@@ -305,7 +326,7 @@ func TestScriptFinishChecksDeadlineSynchronously(t *testing.T) {
 func TestOwnerStopsOnlyRunningScripts(t *testing.T) {
 	started := make(chan struct{}, 2)
 	app, _ := newScriptApp(t, func(req bridgeRequest) any {
-		if req.Action == "status" {
+		if req.Action == "get_tree" {
 			started <- struct{}{}
 		}
 		return nil
@@ -318,8 +339,8 @@ func TestOwnerStopsOnlyRunningScripts(t *testing.T) {
 	done := make(chan string, 2)
 	for range 2 {
 		go func() {
-			text, _ := callTool(t, app, withCaller(ctx, fullCaller), "phone_script",
-				map[string]any{"code": "status(); while (true) {}"})
+			text, _ := callTool(t, app, withCaller(ctx, fullCaller), "run",
+				map[string]any{"target": "phone", "code": "phone.read(); while (true) {}"})
 			done <- text
 		}()
 		select {
@@ -352,40 +373,10 @@ func TestOwnerStopsOnlyRunningScripts(t *testing.T) {
 	}
 }
 
-func TestScriptReadOnlyScopeCannotSendInputs(t *testing.T) {
-	app, b := newScriptApp(t, nil)
-	out := runTestScript(t, app, readCaller, `
-		var st = status();
-		output("read", st.screen_on);
-		try { click("OK"); } catch (e) { output("caught", true); }
-		return 1;
-	`, nil)
-	if out["ok"] != false || out["error_code"] != "insufficient_scope" || out["outcome"] != outcomeNotSent {
-		t.Fatalf("script = %v", out)
-	}
-	if o := out["outputs"].(map[string]any); o["read"] != true || o["caught"] != nil {
-		t.Errorf("outputs = %v", o)
-	}
-	if b.count("click") != 0 {
-		t.Error("a read-only script reached the phone with an input")
-	}
-	for _, fn := range []string{`type("x")`, `scroll("down")`, `globalAction("home")`, `openApp("Chrome")`,
-		`openUrl("https://example.com")`, `notificationAction({action_key:"k"})`, `replyNotification({reply_key: "k", message: "m"})`, `readList()`} {
-		out := runTestScript(t, app, readCaller, fn+"; return 1;", nil)
-		if out["error_code"] != "insufficient_scope" {
-			t.Errorf("%s with phone:read: %v", fn, out)
-		}
-	}
-	if n := len(b.list()); n != 1 {
-		t.Errorf("bridge saw %v, want only the status read", b.list())
-	}
-}
-
 func TestScriptSandboxHasNoHostAccess(t *testing.T) {
 	app, _ := newScriptApp(t, nil)
 	out := runTestScript(t, app, fullCaller, `
-		return [typeof require, typeof process, typeof setTimeout, typeof setInterval, typeof fetch,
-			typeof XMLHttpRequest, typeof Deno, typeof module, typeof __argsJSON].join(",");
+		return [...["require","process","setTimeout","setInterval","fetch","XMLHttpRequest","Deno","module","__argsJSON"].map(k=>typeof (globalThis as any)[k])].join(",");
 	`, nil)
 	if out["result"] != "undefined,undefined,undefined,undefined,undefined,undefined,undefined,undefined,undefined" {
 		t.Errorf("globals = %v", out)
@@ -399,7 +390,7 @@ func TestScriptSandboxHasNoHostAccess(t *testing.T) {
 func TestScriptSyntaxErrorSendsNothing(t *testing.T) {
 	app, b := newScriptApp(t, nil)
 	out := runTestScript(t, app, fullCaller, `click("a"`, nil)
-	if out["error_code"] != "script_syntax_error" || out["outcome"] != outcomeNotSent || len(b.list()) != 0 {
+	if out["error_code"] != "type_error" || out["outcome"] != outcomeNotSent || len(b.list()) != 0 {
 		t.Fatalf("script = %v, bridge = %v", out, b.list())
 	}
 }
@@ -420,8 +411,8 @@ func TestScriptHoldsTheScreenLease(t *testing.T) {
 		done <- runTestScript(t, app, fullCaller, `click("a"); sleep(50); click("b"); return 1;`, nil)
 	}()
 	<-inClick
-	other := rpcCaller{ClientID: "client_other", ClientName: "Other", Scope: scopeFull}
-	text, isError := callTool(t, app, withCaller(context.Background(), other), "phone_click", map[string]any{"text": "x"})
+	other := rpcCaller{ClientID: "client_other", ClientName: "Other"}
+	text, isError := callTool(t, app, withCaller(context.Background(), other), "run", phoneRun(`phone.click("x")`))
 	if out := decode(t, text); !isError || out["error_code"] != "busy" {
 		t.Errorf("another client during a script = %v", out)
 	}
@@ -440,8 +431,8 @@ func TestScriptBudgetFitsTheScriptTimeout(t *testing.T) {
 		mu.Unlock()
 		return nil
 	})
-	text, _ := callTool(t, app, withCaller(context.Background(), fullCaller), "phone_script",
-		map[string]any{"code": `status(); readList(); return 1;`, "timeout_ms": 4000})
+	text, _ := callTool(t, app, withCaller(context.Background(), fullCaller), "run",
+		map[string]any{"target": "phone", "code": `phone.read(); phone.readList(); return 1;`, "timeout_ms": 4000})
 	if out := decode(t, text); out["ok"] != true {
 		t.Fatal(out)
 	}
@@ -452,14 +443,14 @@ func TestScriptBudgetFitsTheScriptTimeout(t *testing.T) {
 	}
 	// Omitting the script deadline preserves both Android RPC budgets.
 	budgets = nil
-	text, _ = callTool(t, app, withCaller(context.Background(), fullCaller), "phone_script",
-		map[string]any{"code": "status(); readList();"})
+	text, _ = callTool(t, app, withCaller(context.Background(), fullCaller), "run",
+		map[string]any{"target": "phone", "code": "phone.read(); phone.readList();"})
 	if len(budgets) != 2 || budgets[0] != phoneBudgetMs || budgets[1] != longPhoneBudgetMs {
 		t.Fatalf("unlimited script budgets = %v, result = %s", budgets, text)
 	}
 	// A plain read_list call gets the long budget.
 	budgets = nil
-	callTool(t, app, withCaller(context.Background(), fullCaller), "phone_read_list", map[string]any{})
+	callTool(t, app, withCaller(context.Background(), fullCaller), "run", phoneRun("phone.readList()"))
 	if len(budgets) != 1 || budgets[0] != longPhoneBudgetMs {
 		t.Errorf("phone_read_list budget = %v, want %d", budgets, longPhoneBudgetMs)
 	}
@@ -496,7 +487,7 @@ func TestScriptNotSentInputsDoNotCountAsInputs(t *testing.T) {
 		return nil
 	})
 	out := runTestScript(t, app, fullCaller, `
-		for (var i = 0; i < 40; i++) { try { click("missing"); } catch (e) {} }
+		for (var i = 0; i < 40; i++) { try { click("missing"); } catch (e:any) {} }
 		click("OK");
 		return 1;
 	`, nil)
@@ -510,7 +501,7 @@ func TestScriptNotSentInputsDoNotCountAsInputs(t *testing.T) {
 	b.mu.Lock()
 	b.actions = nil
 	b.mu.Unlock()
-	out = runTestScript(t, app, fullCaller, `for (var i=0; i<125; i++) { try { click("busy"); } catch (e) {} }`, nil)
+	out = runTestScript(t, app, fullCaller, `for (var i=0; i<125; i++) { try { click("busy"); } catch (e:any) {} }`, nil)
 	if out["ok"] != true || out["mutating_calls"] != float64(0) {
 		t.Fatalf("loop of refused inputs = %v", out)
 	}
@@ -530,7 +521,7 @@ func TestScriptFailureKeepsOutputsAndScreen(t *testing.T) {
 		return nil
 	})
 	out := runTestScript(t, app, fullCaller, `output("step", 1); click("Install"); return 2;`, nil)
-	if out["ok"] != false || out["error_code"] != "no_match" || out["failed_call"] != "click" {
+	if out["ok"] != false || out["error_code"] != "no_match" || out["failed_call"] != "phone.click" {
 		t.Fatalf("script = %v", out)
 	}
 	if o, _ := out["outputs"].(map[string]any); o["step"] != float64(1) {
@@ -548,8 +539,8 @@ func TestScriptFailureKeepsOutputsAndScreen(t *testing.T) {
 	}
 }
 
-// With no screen in the failing step (a wait, a script error), one read is
-// taken after the failure. A stop (pause, timeout) gets none.
+// With the phone lease held and no screen in the failing step, one read
+// is taken after the failure. A stop (pause, timeout) gets none.
 func TestScriptFailureReadsTheScreenOnce(t *testing.T) {
 	var paused bool
 	var app *App
@@ -579,7 +570,7 @@ func TestScriptFailureReadsTheScreenOnce(t *testing.T) {
 		t.Errorf("wait(\"Done\", opts) sent %v", waitParams)
 	}
 
-	out = runTestScript(t, app, fullCaller, `null.x; return 1;`, nil)
+	out = runTestScript(t, app, fullCaller, `find("Total"); (null as any).x; return 1;`, nil)
 	if out["error_code"] != "script_error" || !strings.Contains(out["screen_summary"].(string), `"Loading"`) {
 		t.Errorf("script error = %v", out)
 	}
@@ -601,7 +592,7 @@ func TestScriptFailureReadsTheScreenOnce(t *testing.T) {
 
 // A guard refusing the read after a failure leaves the summary out.
 func TestScriptFailureScreenRespectsGuards(t *testing.T) {
-	app, _ := newScriptApp(t, func(req bridgeRequest) any {
+	app, b := newScriptApp(t, func(req bridgeRequest) any {
 		if req.Action == "get_tree" {
 			sc := compactScreen("")
 			sc["error"] = "blocked_app"
@@ -609,8 +600,8 @@ func TestScriptFailureScreenRespectsGuards(t *testing.T) {
 		}
 		return nil
 	})
-	out := runTestScript(t, app, fullCaller, `throw new Error("stop here");`, nil)
-	if out["error_code"] != "script_error" || out["screen_summary"] != nil {
+	out := runTestScript(t, app, fullCaller, `find("Total"); throw new Error("stop here");`, nil)
+	if out["error_code"] != "script_error" || b.count("get_tree") != 1 || out["screen_summary"] != nil {
 		t.Errorf("script = %v", out)
 	}
 	// The hint for a failure without a screen does not point at one.
@@ -673,8 +664,8 @@ func TestScriptFailureScreenBoundToItsError(t *testing.T) {
 		return nil
 	})
 	out := runTestScript(t, app, fullCaller, `
-		try { click("Install"); } catch (e) {}
-		var e2 = new Error("later"); e2.code = "no_match"; e2.call = "click";
+		try { click("Install"); } catch (e:any) {}
+		var e2:any = new Error("later"); e2.code = "no_match"; e2.call = "click";
 		throw e2;
 	`, nil)
 	sum, _ := out["screen_summary"].(string)
@@ -690,7 +681,7 @@ func TestScriptFailureScreenBoundToItsError(t *testing.T) {
 	}
 
 	out = runTestScript(t, app, fullCaller, `
-		try { click("Install"); } catch (e) {
+		try { click("Install"); } catch (e:any) {
 			e.result.screen.tree = '[1] TextView "Forged"';
 			throw e;
 		}
@@ -720,7 +711,7 @@ func TestScriptOversizedFailureDropsSummaryFirst(t *testing.T) {
 	})
 	out := runTestScript(t, app, fullCaller, `
 		for (var i = 0; i < 4; i++) output("big" + i, new Array(62001).join("x"));
-		console.log(new Array(12001).join("y"));
+		log(new Array(12001).join("y"));
 		click("Install");
 	`, nil)
 	if out["error_code"] != "no_match" || out["screen_summary"] != nil || out["result_truncated"] != nil {
@@ -773,8 +764,8 @@ func TestScriptFailureReadPausedMidFlightIsHidden(t *testing.T) {
 		}
 		return nil
 	})
-	out := runTestScript(t, app, fullCaller, `throw new Error("boom");`, nil)
-	if out["screen_summary"] != nil {
+	out := runTestScript(t, app, fullCaller, `find("Total"); throw new Error("boom");`, nil)
+	if !app.isPaused() || out["screen_summary"] != nil {
 		t.Errorf("screen_summary leaked after mid-flight pause: %v", out["screen_summary"])
 	}
 }
@@ -811,7 +802,7 @@ func TestScriptImeFallbackStopsOnUnverifiedEdit(t *testing.T) {
 		}
 		return map[string]any{"outcome": outcomeUnknown, "error_code": "ime_unverified", "method": "ime_direct", "value_matches": nil, "submit_sent": false, "value": "secret"}
 	})
-	out := runTestScript(t, app, fullCaller, `try { type("你好",{ime_fallback:true,submit:true}); } catch(e) {} click("Send");`, nil)
+	out := runTestScript(t, app, fullCaller, `try { type("你好",{ime_fallback:true,submit:true}); } catch (e:any) {} click("Send");`, nil)
 	if out["outcome"] != outcomeUnknown || b.count("click") != 0 || b.count("type") != 1 {
 		t.Fatal(out)
 	}
@@ -819,7 +810,7 @@ func TestScriptImeFallbackStopsOnUnverifiedEdit(t *testing.T) {
 		t.Fatal(out)
 	}
 	addHint(out, "ime_unverified")
-	if !strings.Contains(out["hint"].(string), "phone_screenshot") {
+	if !strings.Contains(out["hint"].(string), "screenshot") {
 		t.Fatal(out)
 	}
 }
@@ -832,11 +823,11 @@ func TestScriptFocusHintSurvivesCaughtAndUncaughtFailure(t *testing.T) {
 		}
 		return nil
 	})
-	out := runTestScript(t, app, fullCaller, `try { type("hi"); } catch(e) { return e.hint; }`, nil)
+	out := runTestScript(t, app, fullCaller, `try { type("hi"); } catch (e:any) { return e.hint; }`, nil)
 	if out["result"] != hint {
 		t.Fatal(out)
 	}
-	out = runTestScript(t, app, fullCaller, `try { type("hi"); } catch(e) { e.result.hint="tampered"; throw e; }`, nil)
+	out = runTestScript(t, app, fullCaller, `try { type("hi"); } catch (e:any) { e.result.hint="tampered"; throw e; }`, nil)
 	if out["hint"] != hint {
 		t.Fatal(out)
 	}
@@ -1142,8 +1133,8 @@ func TestScriptSelectorFiltersAndClickTargetAlias(t *testing.T) {
 	// Conflicting / invalid script calls are rejected before touching the bridge.
 	beforeBad := len(seen)
 	badOut := runTestScript(t, app, fullCaller, `
-		var errs = {};
-		function cap(k, fn) { try { fn(); errs[k] = "ok"; } catch (e) { errs[k] = e.code + ":" + e.message; } }
+		var errs:any = {};
+		function cap(k:string, fn:()=>unknown) { try { fn(); errs[k] = "ok"; } catch (e:any) { errs[k] = e.code + ":" + e.message; } }
 		cap("click_text_and_target", function() { click("OK", {target: {text: "OK"}}); });
 		cap("click_node_and_target", function() { click(1001, {target: {text: "OK"}}); });
 		cap("click_target_and_within", function() { click({target: {text: "OK"}}, {within: "#list"}); });
@@ -1182,7 +1173,7 @@ func TestScriptCannotOutliveBriefPause(t *testing.T) {
 			if req.ScriptEpoch == nil || *req.ScriptEpoch != app.pauseEpoch.Load() {
 				t.Errorf("missing or stale epoch on %s", req.Action)
 			}
-			if req.Action == "status" {
+			if req.Action == "get_tree" {
 				if coalesced {
 					epoch := int64(1)
 					app.syncPause(false, &epoch)
@@ -1193,13 +1184,42 @@ func TestScriptCannotOutliveBriefPause(t *testing.T) {
 			}
 			return nil
 		})
-		out := runTestScript(t, app, fullCaller, `status(); click("OK");`, nil)
+		out := runTestScript(t, app, fullCaller, `read(); click("OK");`, nil)
 		if out["error_code"] != "paused" || b.count("click") != 0 {
 			t.Fatalf("coalesced=%v: %v, clicks=%d", coalesced, out, b.count("click"))
 		}
 		if out := runTestScript(t, app, fullCaller, `click("OK");`, nil); out["ok"] != true {
 			t.Fatal(out)
 		}
+	}
+}
+
+func TestNotificationActionReceipt(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		receipt map[string]any
+		want    string
+	}{
+		{"sent", map[string]any{"outcome": outcomeSent}, outcomeSent},
+		{"lost", map[string]any{}, outcomeUnknown},
+		{"malformed", map[string]any{"outcome": "ok"}, outcomeUnknown},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, b := newScriptApp(t, func(req bridgeRequest) any {
+				if req.Action == "notification_action" {
+					return tc.receipt
+				}
+				return nil
+			})
+			out := checkedRun(t, app, readCaller, "phone", "", `
+				phone.notificationAction({action_key:"k"})
+				return "continued"
+			`)
+			if out["outcome"] != tc.want || (out["result"] == "continued") != (tc.want == outcomeSent) ||
+				out["mutating_calls"] != float64(1) || b.count("notification_action") != 1 {
+				t.Fatal(out, b.list())
+			}
+		})
 	}
 }
 
@@ -1227,11 +1247,12 @@ func TestNotificationActionUnderControlLease(t *testing.T) {
 			return nil
 		}
 	})
-	out := runTestScript(t, app, fullCaller, `
-		var button = notifications().notifications[0].actions[0];
-		try { notificationAction({action_key:button.action_key}); } catch(e) {}
-		click("do not continue");
-	`, nil)
+	out := checkedRun(t, app, fullCaller, "phone", "", `
+		const button = phone.notifications().notifications[0]?.actions?.[0];
+		if (!button || button.title !== "Open" || button.index !== 1) throw Error("wrong button");
+		try { phone.notificationAction({action_key:button.action_key}); } catch(e) {}
+		phone.click("do not continue");
+	`)
 	if out["outcome"] != outcomeUnknown || bridge.count("notification_action") != 1 || len(bridge.list()) != 2 {
 		t.Fatalf("script continued after unknown: %v %v", out, bridge.list())
 	}

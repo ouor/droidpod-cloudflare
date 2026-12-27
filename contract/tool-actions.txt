@@ -1,37 +1,30 @@
-# tool | action | input | screen
-#
-# input:  yes if the tool changes something on the phone. The app takes one
-#         input at a time and keeps the last five in its journal; a token with
-#         read-only scope cannot call one.
-# screen: none, read or control. Anything but none takes the screen lease in
-#         tsfunnel and shows the control indicator on the phone.
-# action: "-" for a tool that runs in tsfunnel instead of being one phone
-#         action. Script tools check the scope of each step and take a
-#         read lease for a read-only token. A handoff invitation requires
-#         control scope but does not dispatch or journal a phone input.
-phone_request_control | - | yes | none
-phone_status | status | no | none
-phone_get_tree | get_tree | no | read
-phone_screenshot | screenshot | no | read
-phone_wait | wait | no | read
-phone_list_apps | list_apps | no | none
-phone_notifications | get_notifications | no | none
-phone_click | click | yes | control
-phone_clipboard | clipboard | yes | control
-phone_files | files | yes | none
-phone_type | type | yes | control
-phone_scroll | scroll | yes | control
-phone_drag | drag | yes | control
-phone_pinch | pinch | yes | control
-phone_key | key | yes | control
-phone_global_action | global_action | yes | control
-phone_open_app | open_app | yes | control
-phone_open_url | open_url | yes | control
-phone_release | release | no | none
-phone_notification_action | notification_action | yes | control
-phone_reply_notification | reply_notification | yes | none
-phone_read_list | read_list | yes | control
-phone_update | update | yes | control
-phone_script | - | no | control
-phone_run_script | - | no | control
-phone_scripts | - | no | none
+# Public tool | phone action | needs control | physical lease
+# Local tools (-) check per operation. Browser work never uses a physical lease.
+run | - | no | none
+help | - | no | none
+screenshot | screenshot | no | read
+status | status | no | none
+scripts | - | no | none
+request_control | - | yes | none
+release | release | no | none
+files | files | yes | none
+update | update | yes | control
+# Internal phone methods used by run. These rows also check the Android overlay and input sets.
+phone.read | get_tree | no | read
+phone.wait | wait | no | read
+phone.apps | list_apps | no | none
+phone.notifications | get_notifications | no | none
+phone.click | click | yes | control
+phone.clipboard | clipboard | yes | control
+phone.type | type | yes | control
+phone.scroll | scroll | yes | control
+phone.drag | drag | yes | control
+phone.pinch | pinch | yes | control
+phone.key | key | yes | control
+phone.back | global_action | yes | control
+phone.globalAction | global_action | yes | control
+phone.openApp | open_app | yes | control
+phone.openUrl | open_url | yes | control
+phone.notificationAction | notification_action | yes | control
+phone.replyNotification | reply_notification | yes | none
+phone.readList | read_list | yes | control

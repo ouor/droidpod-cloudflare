@@ -114,7 +114,7 @@ final class NotificationActions {
     JSONObject send(NotificationBridgeService service, PhoneAccessibilityService ax, JSONObject p,
             String client, long deadline) throws Exception {
         PhoneAccessibilityService.validateOptions(p, Collections.singleton("action_key"), true,
-                "phone_notification_action", null);
+                "phone.notificationAction", null);
         if (!p.has("action_key")) throw BridgeException.notSent("invalid_args", "action_key is required.");
         String token = p.getString("action_key");
         OperationLog.Claim claim = attempts.begin(client, token, "");

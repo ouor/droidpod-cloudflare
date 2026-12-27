@@ -75,7 +75,7 @@ const activityTempFull = "temp_full"
 // activityDetails lists the kinds of entries and, for each, the details it
 // may carry.
 var activityDetails = map[string][]string{
-	activityCall:            {"list", "get", "save", "delete", "copy", "write", "upload", "download"}, // phone_scripts / phone_files actions
+	activityCall:            {"list", "get", "save", "delete", "copy", "write", "upload", "download"}, // scripts / files actions
 	activityPaired:          {"read", "control"},
 	activityPairingFailed:   nil,
 	activityPairingLocked:   nil,
@@ -91,8 +91,7 @@ var activityDetails = map[string][]string{
 	activityScriptEnabled:   nil,
 	activityScriptDisabled:  nil,
 	activityScriptDeleted:   nil,
-	activityScriptPolicy: {scriptPolicyOff, scriptPolicySavedOnly, scriptPolicyRunApproveSave,
-		scriptPolicyFull, activityTempFull},
+	activityScriptPolicy:    {"off", "saved_only", "run_approve_save", "full", activityTempFull},
 }
 
 // How a call ended: the outcome of an input, or ok / failed for a call where
@@ -114,28 +113,59 @@ const (
 	activityOtherCode   = "other"
 )
 
+var legacyActivityTools = map[string]bool{
+	"phone_request_control":     true,
+	"phone_status":              true,
+	"phone_get_tree":            true,
+	"phone_screenshot":          true,
+	"phone_wait":                true,
+	"phone_list_apps":           true,
+	"phone_notifications":       true,
+	"phone_click":               true,
+	"phone_clipboard":           true,
+	"phone_files":               true,
+	"phone_type":                true,
+	"phone_scroll":              true,
+	"phone_drag":                true,
+	"phone_pinch":               true,
+	"phone_key":                 true,
+	"phone_global_action":       true,
+	"phone_open_app":            true,
+	"phone_open_url":            true,
+	"phone_release":             true,
+	"phone_notification_action": true,
+	"phone_reply_notification":  true,
+	"phone_read_list":           true,
+	"phone_update":              true,
+	"phone_script":              true,
+	"phone_run_script":          true,
+	"phone_scripts":             true,
+}
+
 // activityCodes are the error codes an entry may carry: the ones the app and
 // tsfunnel give themselves. Any other, such as one a script put on an error it
 // threw, is recorded as "other".
 var activityCodes = func() map[string]bool {
 	m := map[string]bool{}
 	for _, c := range []string{
-		"accessibility_disabled", "action_timeout", "ambiguous_app", "ambiguous_selector", "app_not_found",
-		"append_unsupported", "approval_denied", "approval_pending", "bad_request", "blocked_app",
+		"disabled_by_owner", "android_version", "engine_failed",
+		"task_not_found", "page_crashed", "page_not_found", "snapshot_required", "sensitive_field", "blocked_address", "waiting_for_owner", "no_agent", "no_history", "navigation_failed", "navigation_timeout", "page_changed", "page_too_large", "browser_failed", "evaluate_failed", "cdp_failed",
+		"type_error", "legacy_script", "legacy_tool", "task_lost", "owner_tab", "page_closed", "stale_ref", "tab_limit", "browser_unavailable", "accessibility_disabled", "action_timeout", "ambiguous_app", "ambiguous_selector", "app_not_found",
+		"append_unsupported", "bad_request", "blocked_app",
 		"blocked_notification", "blocked_scheme", "bridge_bad_response", "bridge_error", "bridge_interrupted",
-		"bridge_timeout", "bridge_unreachable", "bridge_unverified", "busy", "checksum_mismatch", "clipboard_protected", "clipboard_unavailable",
+		"bridge_timeout", "bridge_unreachable", "bridge_unverified", "busy", "checksum_mismatch", "clipboard_empty", "clipboard_protected", "clipboard_unavailable",
 		"deadline_exceeded", "deep_link_not_allowed",
 		"device_locked", "duplicate_suspected", "field_changed", "file_id_not_found", "file_too_large", "gallery_failed", "gesture_cancelled", "gesture_rejected", "gesture_timeout",
 		"global_action_failed", "ime_action_failed", "ime_changed", "ime_password", "ime_text_incomplete",
-		"ime_text_unavailable", "ime_unsupported", "ime_unverified", "in_flight", "insufficient_scope", "insufficient_storage", "internal_error",
-		"invalid_args", "invalid_file_type", "invalid_regex", "invalid_url", "launch_failed", "no_active_window",
+		"ime_text_unavailable", "ime_unsupported", "ime_unverified", "in_flight", "insufficient_storage", "internal_error",
+		"invalid_args", "invalid_file_type", "invalid_regex", "invalid_state", "invalid_url", "launch_failed", "no_active_window",
 		"no_focused_field", "no_handler", "no_ime_action", "no_list", "no_match", "no_pinch_area", "no_screenshot",
 		"no_scroll_area", "node_disabled", "not_editable", "not_replyable", "not_scrollable", "not_visible",
 		"notification_changed", "notification_gone", "notification_listener_disabled",
 		"notification_listener_unbound", "obscured",
 		"operation_id_conflict", "out_of_bounds", "owner_control", "paused", "protected_ui", "reached_end", "request_cancelled", "revoked",
 		"save_failed", "save_unconfirmed", "screen_off", "screenshot_consent", "screenshot_failed", "screenshot_timeout", "script_changed", "script_delete_failed",
-		"script_disabled", "script_not_approved", "script_not_found", "script_policy_blocked",
+		"script_not_found",
 		"script_save_failed", "set_text_failed", "stale_input", "stale_node", "stale_screenshot", "storage_error", "storage_permission_required", "unknown_action", "unknown_selection", "unknown_tool",
 		"unsupported", "update_agents_off", "update_cancelled", "update_check_failed", "update_not_official",
 		"update_permission_missing", "update_running", "wait_timeout", "wake_failed", activityOtherCode,
@@ -180,7 +210,7 @@ func (e activityEntry) quiet() bool {
 	if e.Kind != activityCall {
 		return e.Kind == activityPairingFailed || e.Kind == activityPairingLocked
 	}
-	if e.Tool == "phone_files" && (e.Detail == "list" || e.Detail == "get" || e.Detail == "download") {
+	if e.Tool == "files" && (e.Detail == "list" || e.Detail == "get" || e.Detail == "download") {
 		return true
 	}
 	switch e.Result {
@@ -265,7 +295,7 @@ func sanitizeActivity(e activityEntry) (activityEntry, bool) {
 	}
 	e.Detail = detail
 	if e.Kind == activityCall {
-		if _, ok := toolActions[e.Tool]; !ok {
+		if _, ok := toolActions[e.Tool]; !ok && !legacyActivityTools[e.Tool] {
 			e.Tool = activityUnknownTool
 		}
 		if !activityResults[e.Result] {
@@ -592,37 +622,9 @@ func (a *App) recordEvent(kind, clientID, clientName, script, detail string) {
 	a.activity.add(activityEntry{Kind: kind, ClientID: clientID, ClientName: clientName, Script: script, Detail: detail})
 }
 
-// recordPaired adds the approval of a client with the scope it was given.
-func (a *App) recordPaired(clientID, clientName, scope string) {
-	detail := "read"
-	if scopeAllowsControl(scope) {
-		detail = "control"
-	}
-	a.recordEvent(activityPaired, clientID, clientName, "", detail)
-}
-
-// recordDecision adds what the owner decided on a script request.
-func (a *App) recordDecision(req *approvalRequest, status, policy string) {
-	script := req.ScriptName
-	if _, saved := a.scripts.get(script); req.Kind == approvalSaveScript && !saved {
-		// A name nothing was saved under is just text the agent sent.
-		script = ""
-	}
-	decided := activityScriptApproved
-	if req.Kind == approvalDeleteScript {
-		decided = activityScriptDeleted
-	}
-	switch status {
-	case approvalDenied:
-		a.recordEvent(activityScriptDenied, req.ClientID, req.ClientName, script, "")
-	case approvalApprovedPolicy:
-		a.recordEvent(activityScriptPolicy, req.ClientID, req.ClientName, "", policy)
-	case approvalApprovedTemp:
-		a.recordEvent(activityScriptPolicy, req.ClientID, req.ClientName, "", activityTempFull)
-		a.recordEvent(decided, req.ClientID, req.ClientName, script, "")
-	default:
-		a.recordEvent(decided, req.ClientID, req.ClientName, script, "")
-	}
+// Keep old activity values readable, but all new pairings have full access.
+func (a *App) recordPaired(clientID, clientName string) {
+	a.recordEvent(activityPaired, clientID, clientName, "", "control")
 }
 
 // callNote collects, while a tools/call runs, what its answer does not say
@@ -662,7 +664,7 @@ func noteScreenError(ctx context.Context, res json.RawMessage) {
 
 // startCall notes a tools/call and returns the context to run it in and the
 // function that records it, with its answer, once it has ended. Nothing is
-// taken from args but the phone_scripts action.
+// taken from args but the scripts action.
 func (a *App) startCall(ctx context.Context, name string, args map[string]any) (context.Context, func(answer map[string]any)) {
 	note := &callNote{}
 	caller, _ := callerFromContext(ctx)
@@ -678,10 +680,10 @@ func (a *App) startCall(ctx context.Context, name string, args map[string]any) (
 				e.Result = activityFailed
 			}
 		}
-		if _, known := toolActions[name]; !known {
+		if _, known := toolActions[name]; !known && e.ErrorCode != "legacy_tool" {
 			e.ErrorCode = "unknown_tool"
 		}
-		if name == "phone_scripts" || name == "phone_files" {
+		if name == "scripts" || name == "files" {
 			e.Detail = optString(args, "action")
 		}
 		a.activity.add(e)

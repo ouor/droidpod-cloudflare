@@ -1,0 +1,5 @@
+android-app/assets/CEFRIUM_NOTICE.txt linguist-vendored linguist-generated=true -text -whitespace
+android-app/assets/GPL-3.0.txt linguist-vendored linguist-generated=true -text -whitespace
+android-app/assets/LGPL-3.0.txt linguist-vendored linguist-generated=true -text -whitespace
+android-app/assets/LIBTSGO_LICENSE.txt linguist-vendored linguist-generated=true -text -whitespace
+android-app/assets/LIBTSGO_NOTICE.txt linguist-vendored linguist-generated=true -text -whitespace

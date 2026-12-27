@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -178,5 +179,60 @@ func TestTakeBinaryRecord(t *testing.T) {
 		if data, err := s.record(&takeFrame{Image: image}); err == nil || len(data) != 0 {
 			t.Fatal("published invalid or oversized JPEG payload")
 		}
+	}
+}
+
+func TestBrowserBinaryStreamLargeInventory(t *testing.T) {
+	for _, n := range []int{6, 200, 10_000} {
+		t.Run(strconv.Itoa(n), func(t *testing.T) {
+			a, _, f := browserApp(t)
+			key := browserLink(t, a, startWeb(t, a, webCaller))
+			// Give the bridge the original worst-case owner data, including
+			// JSON HTML escapes. Both pixels and idle records must stay small.
+			title := strings.Repeat("<", 512)
+			if n > 6 {
+				title = strings.Repeat("한", 32)
+			}
+			f.tabs = make([]browserTab, n)
+			for i := range f.tabs {
+				f.tabs[i] = browserTab{Label: "p" + strconv.Itoa(i+1), OpenedBy: "site", Opener: "p1", Title: title}
+			}
+			// A bridge receipt carrying the complete private inventory must
+			// stay out of both wire formats, even if passed to record directly.
+			for _, binary := range []bool{false, true} {
+				s := takeStream{binary: binary}
+				raw, err := s.record(&takeFrame{Image: "anBlZw==", Tabs: &f.tabs, TabCount: n, TabsVersion: 1})
+				if err != nil || len(raw) > 1024 || bytes.Contains(raw, []byte(`"tabs"`)) {
+					t.Fatal("tab inventory reached frame metadata")
+				}
+			}
+			view, post := takeBrowserWithClaim(t, a, takeMessage{Request: key, Origin: testOrigin})
+			view.Binary = true
+			stream := post("stream", view, 200)
+			defer stream.Body.Close()
+			first, pixels := readTakeBinary(t, stream.Body)
+			if first.TabCount != n || first.TabsVersion != 1 || first.ScreenshotID != "1" || string(pixels) != "jpeg" {
+				t.Fatal("missing pixels")
+			}
+			view.Offset = max(0, n-200)
+			reply := post("tabs", view, 200)
+			var inventory struct {
+				Tabs   []browserTab
+				Count  int `json:"tab_count"`
+				Offset int
+			}
+			if json.NewDecoder(reply.Body).Decode(&inventory) != nil || inventory.Count != n || inventory.Offset != view.Offset ||
+				len(inventory.Tabs) != min(n, 200) || len([]rune(inventory.Tabs[0].Title)) != 32 ||
+				inventory.Tabs[len(inventory.Tabs)-1].Label != "p"+strconv.Itoa(n) {
+				t.Fatal("bad tab window")
+			}
+			reply.Body.Close()
+			idle, pixels := readTakeBinary(t, stream.Body)
+			if !idle.Unchanged || len(pixels) != 0 {
+				t.Fatal("lost stream after inventory read")
+			}
+			post("tabs", takeMessage{Session: "stale"}, 409).Body.Close()
+			post("disconnect", view, 200).Body.Close()
+		})
 	}
 }

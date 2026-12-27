@@ -52,8 +52,8 @@ started.
 
 ## Package name and signing
 
-The app installs as `com.ouor.droidpod`, next to upstream's app if that is there. Only `build.sh` renames
-it: the manifest and the Java packages keep upstream's name, so that merges stay small. In an `adb`
+The app installs as `com.ouor.droidpod`, next to upstream's app if that is there. Only the build renames
+it (`cloudflare.gradle`): the manifest and the Java packages keep upstream's name, so that merges stay small. In an `adb`
 command a component is therefore `com.ouor.droidpod/me.hyunseob.droidpod.MainActivity`.
 
 DroidPod recognizes its own screens and notifications by package name and view id, and hides the pairing
@@ -76,7 +76,7 @@ The fork's code is in files upstream does not have:
 | `tsfunnel/cloudflare.go` | connects it to `App` |
 | `android-app/src/me/hyunseob/droidpod/Cloudflare*.java` | settings, events, the settings card |
 | `android-app/test-robolectric/…/CloudflareScreenTest.java` | tests the settings card |
-| `android-app/cloudflare/` | the fork's texts (`res`), those that replace upstream's (`overrides`), and a test |
+| `android-app/cloudflare/` | the fork's texts (`res`), those that replace upstream's (`overrides`), the package name and these texts for the build (`cloudflare.gradle`), and a test |
 | `scripts/check-cloudflare.py` | checks the hooks and the texts |
 | `docs/cloudflare.md`, `docs/upstream-updates.md` | this page and the update guide |
 | `scripts/windows.sh` | builds and tests on Windows |
@@ -94,11 +94,10 @@ These are the only places where it touches upstream's files:
 | `BridgeService.java` | `CloudflareTunnel.handleEvent` at the top of `handleTsEvent` |
 | `BridgeService.java` | `PACKAGE = CloudflareTunnel.appId()` |
 | `MainActivity.java` | `CloudflareUi.install` on the Network card, `CloudflareUi.adjust` around `MainUi.of` |
-| `build.sh` | `--rename-manifest-package` and `--rename-resources-package` |
+| `build.gradle` | the last line applies `cloudflare/cloudflare.gradle` |
 | `.gitignore` | the key and its password in `signing/` |
-| `build.sh`, `test-robolectric.sh` | compile those texts and pass them to `aapt2 link` |
 | `README.md`, `AGENTS.md`, `ci.yml` | a pointer to this page, and one step |
 
-`test-robolectric.sh` leaves the replacements out. Upstream's screen tests thus see upstream's texts and
+For the unit tests `cloudflare.gradle` leaves the replacements and the package name out. Upstream's screen tests thus see upstream's texts and
 Network card, and their recordings in `golden/` stay as upstream made them. The tunnel's own card
 is tested by `CloudflareScreenTest`.

@@ -110,9 +110,6 @@ func routeLabel(path string) string {
 		return path
 	}
 	// The id names one request or file handle; it stays out of the log.
-	if strings.HasPrefix(path, "/approve/") {
-		return "/approve/(id)"
-	}
 	if strings.HasPrefix(path, "/files/") {
 		return "/files/(id)"
 	}

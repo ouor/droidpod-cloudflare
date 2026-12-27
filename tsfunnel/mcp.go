@@ -5,12 +5,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"log"
+	"maps"
 	"strings"
 	"time"
 )
 
-const serverVersion = "0.14.0"
+const serverVersion = "1.1.0"
 
 func textResult(id any, text string, isError bool) map[string]any {
 	result := map[string]any{
@@ -59,7 +59,7 @@ func leaseBusyResult(id any, mutating bool, c *leaseConflict) map[string]any {
 	return textResult(id, marshalResult(m), true)
 }
 
-// releaseBudget is how long phone_release waits for the phone to answer.
+// releaseBudget is how long release waits for the phone to answer.
 const releaseBudget = 3 * time.Second
 
 // handleRelease gives up the caller's screen lease before it expires, so
@@ -73,7 +73,7 @@ func (a *App) handleRelease(ctx context.Context, id any, caller rpcCaller) map[s
 	if a.lease == nil {
 		return notReleased(releaseNotHeld)
 	}
-	finish, reason := a.lease.beginRelease(caller.ClientID, "phone_release")
+	finish, reason := a.lease.beginRelease(caller.ClientID, "release")
 	if finish == nil {
 		return notReleased(reason)
 	}
@@ -235,14 +235,10 @@ func (a *App) handleRPC(ctx context.Context, msg map[string]any) (answer map[str
 		caller, hasCaller := callerFromContext(ctx)
 		return readMCPResource(id, params, caller, hasCaller)
 	case "tools/list":
-		tools := mcpTools
-		if caller, ok := callerFromContext(ctx); ok && !scopeAllowsControl(caller.Scope) {
-			tools = readOnlyTools()
-		}
 		return map[string]any{
 			"jsonrpc": "2.0",
 			"id":      id,
-			"result":  map[string]any{"tools": tools},
+			"result":  map[string]any{"tools": mcpTools},
 		}
 	case "tools/call":
 		name, _ := params["name"].(string)
@@ -250,99 +246,125 @@ func (a *App) handleRPC(ctx context.Context, msg map[string]any) (answer map[str
 		args, okArgs := rawArgs.(map[string]any)
 		// Every call that gets this far is in the activity log, however it ends.
 		ctx, record := a.startCall(ctx, name, args)
+		caller, _ := callerFromContext(ctx)
+		epoch := a.take.epoch.Load()
 		defer func() {
+			if epoch != a.take.epoch.Load() {
+				answer = takeInterrupted(id)
+			} else if name != "run" && !a.take.blocked() {
+				// Avoid returning a late image, file, script body or status after revocation.
+				result, _ := answer["result"].(map[string]any)
+				if a.callerRevoked(caller) {
+					answer = errorResult(id, true, &phoneError{outcomeUnknown, "revoked", errAccessRevoked.Error()})
+				} else if a.isPaused() && result != nil && result["isError"] != true {
+					answer = errorResult(id, true, &phoneError{outcomeUnknown, "paused", pausedMessage})
+				}
+			}
 			record(answer)
-			a.addUpdateNotice(ctx, name, answer)
+			if epoch == a.take.epoch.Load() && !a.take.blocked() && !a.isPaused() && !a.callerRevoked(caller) {
+				a.addUpdateNotice(ctx, name, answer)
+			}
 		}()
+		if a.take.blocked() || ctx.Value(takeDeniedKey{}) != nil {
+			if name == "status" {
+				return textResult(id, `{"owner_control":true}`, false)
+			}
+			return ownerBusy(id, true)
+		}
 		spec, ok := toolActions[name]
 		if !ok {
-			return map[string]any{
-				"jsonrpc": "2.0",
-				"id":      id,
-				"error":   map[string]any{"code": -32601, "message": "Unknown tool: " + name},
+			if strings.HasPrefix(name, "phone_") {
+				hint := "DroidPod 1.0 uses run, help, screenshot, status, scripts, request_control, release, files, update. Refresh tool definitions and call help."
+				switch old := strings.TrimPrefix(name, "phone_"); old {
+				case "script":
+					hint += " Use run with target phone and checked TypeScript code."
+				case "run_script":
+					hint += " Use run with name after migrating the saved script through scripts."
+				case "status", "files", "update", "scripts":
+					hint += " Use " + old + "."
+				case "release", "screenshot", "request_control":
+					hint += " Use " + old + " with target phone."
+				}
+				for _, o := range operations {
+					if o.receiver == "phone" && o.name != "back" && o.action != "" && (name == "phone_"+o.action || name == "phone_notifications" && o.name == "notifications") {
+						hint += " Use run with target phone and phone." + o.name + "(...)."
+						break
+					}
+				}
+				return scriptToolResult(id, map[string]any{"ok": false, "stage": "preflight", "executed": false, "calls": 0, "mutating_calls": 0, "outcome": outcomeNotSent, "error_code": "legacy_tool", "error": "Removed 0.x tool.", "hint": hint})
 			}
-		}
-		caller, hasCaller := callerFromContext(ctx)
-		if hasCaller {
-			log.Printf("[MCP] tools/call %s (client=%s)", name, caller.ClientID)
-		} else {
-			log.Printf("[MCP] tools/call %s", name)
-		}
-		// A token approved for reading only never reaches a tool that changes
-		// something, whatever the client lists or calls.
-		if hasCaller && spec.mutating && !scopeAllowsControl(caller.Scope) {
-			log.Printf("[MCP] tools/call %s rejected: read-only scope (client=%s)", name, caller.ClientID)
-			return errorResult(id, true, &phoneError{outcomeNotSent, "insufficient_scope",
-				"this connection was approved for " + scopeRead + " only, so it cannot use " + name})
+			return map[string]any{"jsonrpc": "2.0", "id": id, "error": map[string]any{"code": -32601, "message": "Unknown tool"}}
 		}
 		if hasArgs && !okArgs {
-			msg := "arguments must be an object."
-			if rawArgs == nil {
-				msg += " For a call without options, omit arguments or send {}."
-			}
-			return errorResult(id, spec.mutating, &phoneError{outcomeNotSent, "invalid_args", msg})
+			return scriptArgError(id, "arguments must be an object. For a call without options, omit arguments or send {}.")
 		}
-		if !hasCaller {
-			caller = rpcCaller{}
+		if a.isPaused() {
+			return refused(id, "paused", pausedMessage)
 		}
-		if a.take.blocked() || ctx.Value(takeDeniedKey{}) != nil {
-			if name == "phone_status" {
-				return textResult(id, marshalResult(map[string]any{"owner_control": true, "message": takeActive}), false)
-			}
-			return ownerBusy(id, spec.mutating)
-		}
-		if name == "phone_request_control" {
-			if err := validateToolArgsErr(name, args); err != nil {
-				return errorResult(id, true, err)
-			}
-			return a.requestTake(id, caller)
-		}
-		if spec.local {
-			return a.handleScriptTool(ctx, id, name, args, caller, hasCaller)
+		if a.callerRevoked(caller) {
+			return refused(id, "revoked", errAccessRevoked.Error())
 		}
 		if err := validateToolArgsErr(name, args); err != nil {
-			return errorResult(id, spec.mutating, err)
+			return errorResult(id, true, err)
 		}
-		if name == "phone_release" {
-			return a.handleRelease(ctx, id, caller)
+		switch name {
+		case "help":
+			return helpResult(id, optString(args, "topic"))
+		case "run":
+			return a.runTool(ctx, id, args, caller)
+		case "scripts":
+			return a.toolScripts(ctx, id, args, caller)
+		case "status":
+			return a.statusTool(ctx, id, caller)
+		case "files", "update":
+		default:
+			target := optString(args, "target")
+			if target == "browser" {
+				return a.browserTool(ctx, id, name, args, caller)
+			}
+			if name == "request_control" {
+				return a.requestTakeFor(id, caller, nil, "")
+			}
+			if name == "release" {
+				if a.cancelInvitation(caller.ClientID, "") {
+					if a.lease.snapshot(caller.ClientID) == nil {
+						return scriptToolResult(id, map[string]any{"released": true, "invitation_cancelled": true})
+					}
+				}
+				return a.handleRelease(ctx, id, caller)
+			}
+			args = maps.Clone(args)
+			delete(args, "target")
 		}
-		var leaseTTLMs int64
-		if a.lease != nil && hasCaller && spec.screen != screenNone {
-			release, ttl, conflict := a.lease.acquire(caller, name, spec.screen)
+		var ttl int64
+		if a.lease != nil && spec.screen != screenNone {
+			release, hold, conflict := a.lease.acquire(caller, name, spec.screen)
 			if conflict != nil {
-				log.Printf("[MCP] tools/call %s rejected: busy (client=%s, owner=%s)", name, caller.ClientID, conflict.OwnerID)
 				return leaseBusyResult(id, spec.mutating, conflict)
 			}
-			leaseTTLMs = ttl.Milliseconds()
 			defer release()
+			ttl = hold.Milliseconds()
 		}
-		supportsReturnShot := name == "phone_click" || name == "phone_drag" || name == "phone_pinch"
-		res, err := a.callPhoneRPCWithMeta(ctx, spec.action, args, caller, leaseTTLMs)
+		res, err := a.callPhoneRPCWithMeta(ctx, spec.action, args, caller, ttl)
 		if err != nil {
 			return errorResult(id, spec.mutating, err)
 		}
-		if name == "phone_get_tree" {
-			noteScreenError(ctx, res)
-		}
-		if name == "phone_status" {
-			if hasCaller && a.take.waitingForOwner(caller.ClientID, a.now()) {
-				res = injectField(res, "take_control", "pending")
+		if name == "screenshot" {
+			var guard struct {
+				Owner  bool   `json:"owner_control"`
+				Code   string `json:"error_code"`
+				Target string `json:"target"`
 			}
-			if a.lease != nil {
-				if snap := a.lease.snapshot(caller.ClientID); snap != nil {
-					res = injectScreenLease(res, snap)
-				}
+			if json.Unmarshal(res, &guard) != nil || guard.Owner || guard.Code == "owner_control" || guard.Target != "" && guard.Target != "phone" {
+				return refused(id, "screenshot_failed", "Phone image unavailable.")
 			}
-			res = injectField(res, "scripts", a.scriptsStatus())
-			res = injectField(res, "resources", mcpResourceURIs())
-		}
-		if name == "phone_screenshot" {
+			if guard.Code != "" {
+				return errorResult(id, false, &phoneError{outcomeNotSent, guard.Code, "Phone capture refused."})
+			}
 			if image, meta := screenshotContent(res); image != nil {
+				meta["target"] = "phone"
 				return imageResult(id, image, string(compactJSON(meta)))
 			}
-		}
-		if supportsReturnShot && args["return_screenshot"] == true {
-			return a.actionWithScreenshot(ctx, id, name, res, caller, leaseTTLMs)
 		}
 		text, isError := renderToolResult(res)
 		return textResult(id, text, isError)
@@ -393,77 +415,34 @@ func screenshotContent(raw json.RawMessage) (image, meta map[string]any) {
 	}
 	note += ` For clicks, swipes, drags, pinches or another zoom, pass coord_space:"screenshot" and this screenshot_id with the image coordinates.`
 	if meta["file_id"] != nil {
-		note += ` To keep this JPEG on the phone, pass file_id to phone_files with {"action":"copy","destination":"gallery"} while it is valid.`
+		note += ` To keep this JPEG on the phone, pass file_id to files with {"action":"copy","destination":"gallery"} while it is valid.`
 	}
 	meta["note"] = note
 	return image, meta
 }
 
-// The caller still holds the action's screen lease. A separate read uses the
-// standard pixel guards and cannot turn a delivered input into a failed input.
-func (a *App) actionWithScreenshot(ctx context.Context, id any, toolName string, actionRes json.RawMessage, caller rpcCaller, ttl int64) map[string]any {
-	var result map[string]any
-	if json.Unmarshal(actionRes, &result) != nil || result["outcome"] != outcomeSent || result["error_code"] != nil {
-		text, failed := renderToolResult(actionRes)
-		return textResult(id, text, failed)
-	}
-	noun := "action"
-	switch toolName {
-	case "phone_click":
-		noun = "click"
-	case "phone_drag":
-		noun = "drag"
-	case "phone_pinch":
-		noun = "pinch"
-	}
-	skip := func(code string) map[string]any {
-		result["screenshot_error"] = code
-		result["hint"] = "The " + noun + " was sent. Do not repeat it. Check the screen separately with phone_screenshot when available."
-		text, _ := renderResultMap(result)
-		return textResult(id, text, false)
-	}
-	access := func() string {
-		if a.isPaused() {
-			return "paused"
-		}
-		if revokedContext(ctx) || a.callerRevoked(caller) {
-			return "revoked"
-		}
-		if ctx.Err() != nil {
-			return "request_cancelled"
-		}
-		return ""
-	}
-	if code := access(); code != "" {
-		delete(result, "screen")
-		return skip(code)
-	}
-	if code := nestedFatalCode(result); code != "" {
-		return skip(code)
-	}
-	raw, err := a.callPhoneRPCWithMeta(ctx, "screenshot", nil, caller, ttl)
-	if code := access(); code != "" {
-		delete(result, "screen")
-		return skip(code)
-	}
+func (a *App) statusTool(ctx context.Context, id any, c rpcCaller) map[string]any {
+	raw, err := a.callPhoneRPCWithMeta(ctx, "status", nil, c, 0)
 	if err != nil {
-		var pe *phoneError
-		if errors.As(err, &pe) {
-			return skip(pe.Code)
-		}
-		return skip("screenshot_failed")
+		return errorResult(id, false, err)
 	}
-	image, meta := screenshotContent(raw)
-	if image == nil {
-		var failure struct {
-			Code string `json:"error_code"`
-		}
-		if json.Unmarshal(raw, &failure) == nil && failure.Code != "" {
-			return skip(failure.Code)
-		}
-		return skip("screenshot_failed")
+	if snap := a.lease.snapshot(c.ClientID); snap != nil {
+		raw = injectScreenLease(raw, snap)
 	}
-	result["screenshot"] = meta
-	text, _ := renderResultMap(result)
-	return imageResult(id, image, text)
+	web := a.browserStatus(ctx, c)
+	raw = injectField(raw, "browser", web)
+	if task, ok := web["task"].(map[string]any); ok {
+		raw = injectField(raw, "task_id", task["task_id"])
+		if task["page"] != nil {
+			raw = injectField(raw, "page", task["page"])
+		}
+	}
+	raw = injectField(raw, "api_version", scriptAPIVersion)
+	raw = injectField(raw, "scripts", map[string]any{"saved_count": a.scripts.count()})
+	raw = injectField(raw, "resources", mcpResourceURIs())
+	if a.take.waitingForOwner(c.ClientID, a.now()) {
+		raw = injectField(raw, "take_control", "pending")
+	}
+	text, failed := renderToolResult(raw)
+	return textResult(id, text, failed)
 }

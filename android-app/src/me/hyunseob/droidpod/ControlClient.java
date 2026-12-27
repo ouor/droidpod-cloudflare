@@ -45,6 +45,7 @@ final class ControlClient {
         BridgeState before = BridgeState.get();
         long started = before.childStartedAt;
         try {
+            BrowserRpc.retryLocalChange();
             Object pending = TakeControl.pendingNotificationReturn(ctx);
             JSONObject st = control("GET", "/control/status", null);
             if (Boolean.FALSE.equals(st.opt("take_blocked"))) {
@@ -82,8 +83,7 @@ final class ControlClient {
                 String name = item.optString("name", "").trim();
                 if (name.isEmpty()) continue;
                 scripts.add(new BridgeState.SavedScript(name, item.optString("description", ""),
-                        item.optString("created_by", ""), item.optBoolean("approved", false),
-                        item.optBoolean("enabled", false), item.optLong("run_count", 0L),
+                        item.optString("created_by", ""), item.optLong("run_count", 0L),
                         item.optLong("last_run_at", 0L), item.optString("code_hash", "")));
             }
             JSONObject hook = st.optJSONObject("webhook");
@@ -122,9 +122,6 @@ final class ControlClient {
                 bs.takeBlocked = st.optBoolean("take_blocked", false);
                 bs.pairingFailures = pairing == null ? 0 : pairing.optInt("failures", 0);
                 bs.pairingLockedUntilElapsed = lockedForMs > 0 ? SystemClock.elapsedRealtime() + lockedForMs : 0L;
-                bs.scriptPolicy = st.optString("script_policy", "");
-                bs.effectiveScriptPolicy = st.optString("effective_script_policy", bs.scriptPolicy);
-                bs.tempPolicyUntil = st.optLong("temp_policy_until", 0L);
                 bs.savedScripts = Collections.unmodifiableList(scripts);
                 bs.activityLastAt = activity == null ? 0L : activity.optLong("last_at", 0L);
                 bs.activityLastClient = activity == null ? "" : activity.optString("last_client", "");
@@ -163,9 +160,6 @@ final class ControlClient {
                 bs.passkeyCount = 0;
                 bs.clientNames = "";
                 bs.connectedClients = Collections.emptyList();
-                bs.scriptPolicy = "";
-                bs.effectiveScriptPolicy = "";
-                bs.tempPolicyUntil = 0L;
                 bs.savedScripts = Collections.emptyList();
             });
             if (started != 0 && started == after.childStartedAt
@@ -178,13 +172,12 @@ final class ControlClient {
     }
 
     /**
-     * Revokes one client's registration, tokens, pending approvals and active
+     * Revokes one client's registration, tokens, pending authorization codes and active
      * screen lease in tsfunnel. Blocking; call it off the main thread.
      *
      * @return true if the client was revoked, false if it was already gone
      */
     public static boolean revokeClient(Context ctx, String clientId) throws Exception {
-        TakeControl.freeze();
         NotificationBridgeService.clearActions(clientId);
         JSONObject res;
         try {
@@ -193,7 +186,9 @@ final class ControlClient {
             // Whatever the answer: tsfunnel also cuts a client off when it cannot write that down.
             NotificationBridgeService.clearActions(clientId);
             Updater.cancelAgentUpdate(clientId);
+            if (ctx != null) BrowserRpc.revoked(ctx, clientId);
             FileTransferStore.shared().clearClient(clientId);
+            RpcDispatcher.releaseClient(clientId);
         }
         int status = res.optInt("http_status", 0);
         if (status == 404) {
@@ -204,10 +199,6 @@ final class ControlClient {
             throw new IOException("revoke failed (" + status + "): " + res.optString("error", "unknown"));
         }
         dropCachedClient(clientId);
-        PhoneAccessibilityService.releaseScreenHold();
-        PhoneAccessibilityService.hideOverlayNow();
-        if (ctx != null) LegacyScreenCapture.release(ctx);
-        PhoneAccessibilityService.clearScreenshotsNow();
         return true;
     }
 
@@ -260,19 +251,23 @@ final class ControlClient {
     public static int revokeAll(Context ctx) throws Exception {
         TakeControl.freeze();
         NotificationBridgeService.clearActions(null);
-        JSONObject res;
+        JSONObject res = null;
         try {
-            res = control("POST", "/control/revoke_all", new JSONObject());
+            res = controlCall("POST", "/control/revoke_all", new JSONObject(), 10_000);
         } finally {
             NotificationBridgeService.clearActions(null);
             Updater.cancelAgentUpdate(null);
+            if (ctx != null) BrowserRpc.revokedAll(ctx, res == null ? 0 : res.optLong("auth_gen"));
             FileTransferStore.shared().clear();
         }
+        int status = res.optInt("http_status", 0);
+        if (status != 200) throw new IOException("control /control/revoke_all answered " + status);
         if (!res.optBoolean("ok", false)) {
             throw new IOException("revoke_all failed: " + res.optString("error", "unknown"));
         }
         BridgeState.update(bs -> {
             bs.clientCount = 0;
+            bs.takeBlocked = false;
             bs.ownerSessionCount = 0;
             bs.passkeyCount = 0;
             bs.clientNames = "";
@@ -285,6 +280,15 @@ final class ControlClient {
         return res.optInt("revoked_clients", 0);
     }
 
+    /** Stop and Clear also work offline. The server reconciles stale task IDs on the next run. */
+    static void browserEnded(String task) {
+        try {
+            control("POST", "/control/browser-ended", new JSONObject().put("task_id", task));
+        } catch (Exception ignored) {
+            // An interrupted owner hold still needs explicit local recovery.
+        }
+    }
+
     /** Explicit local recovery. Go drops the viewer and calls back through take_end. */
     static void endTakeControl() throws Exception {
         TakeControl.freeze();
@@ -292,29 +296,13 @@ final class ControlClient {
         if (res.optInt("http_status") != 200 || !res.optBoolean("ok")) {
             throw new IOException("Could not end Take Control.");
         }
+        // If the remote viewer released concurrently, Go can succeed without a take_end callback.
+        BrowserRpc.phoneControlEnded();
         BridgeState.update(bs -> bs.takeBlocked = false);
     }
 
     static int stopRunningScripts() throws Exception {
         return control("POST", "/control/script-stop", new JSONObject()).getInt("stopped");
-    }
-
-    /**
-     * Sets the owner's script policy (off, saved_only, run_approve_save, full)
-     * and/or ends a temporary elevation. Blocking; call it off the main thread.
-     */
-    public static void setScriptPolicy(String policy, boolean clearTemp) throws Exception {
-        JSONObject body = new JSONObject().put("clear_temp", clearTemp);
-        if (policy != null) body.put("policy", policy);
-        JSONObject res = control("POST", "/control/script-policy", body);
-        String applied = res.optString("script_policy", "");
-        String effective = res.optString("effective_script_policy", applied);
-        long until = res.optLong("temp_policy_until", 0L);
-        BridgeState.update(bs -> {
-            bs.scriptPolicy = applied;
-            bs.effectiveScriptPolicy = effective;
-            bs.tempPolicyUntil = until;
-        });
     }
 
     /**
@@ -325,38 +313,6 @@ final class ControlClient {
         ScriptChangedException() {
             super("script_changed");
         }
-    }
-
-    /**
-     * Approves / withdraws or enables / disables a saved script; a null flag
-     * is left as it is. codeHash is the hash of the code the owner was shown:
-     * tsfunnel changes nothing when the script holds other code now
-     * ({@link ScriptChangedException}). Blocking; call it off the main thread.
-     */
-    public static void updateScript(String name, String codeHash, Boolean approved, Boolean enabled)
-            throws Exception {
-        JSONObject body = new JSONObject().put("name", name).put("code_hash", codeHash == null ? "" : codeHash);
-        if (approved != null) body.put("approved", approved.booleanValue());
-        if (enabled != null) body.put("enabled", enabled.booleanValue());
-        JSONObject res = controlCall("POST", "/control/script-update", body, 4000);
-        int status = res.optInt("http_status", 0);
-        if (status == 409) throw new ScriptChangedException();
-        if (status != 200) throw new IOException("script-update answered " + status);
-        JSONObject s = res.optJSONObject("script");
-        if (s == null) return;
-        boolean ap = s.optBoolean("approved", false);
-        boolean en = s.optBoolean("enabled", false);
-        String hash = s.optString("code_hash", codeHash);
-        BridgeState.update(bs -> {
-            List<BridgeState.SavedScript> next = new ArrayList<>(bs.savedScripts.size());
-            for (BridgeState.SavedScript c : bs.savedScripts) {
-                next.add(c.name.equals(name)
-                        ? new BridgeState.SavedScript(c.name, c.description, c.createdBy, ap, en, c.runCount,
-                                c.lastRunAt, hash)
-                        : c);
-            }
-            bs.savedScripts = Collections.unmodifiableList(next);
-        });
     }
 
     /**
@@ -390,7 +346,7 @@ final class ControlClient {
 
     /**
      * A saved script's code, for the owner to read on the phone, with its
-     * hash: an approval given after reading it is bound to that code.
+     * hash to bind deletion to the version shown.
      * Blocking; call it off the main thread.
      */
     public static ScriptCode scriptCode(String name) throws Exception {

@@ -1,105 +1,89 @@
 {
   "valid": {
-    "phone_request_control": [{}],
-    "phone_status": [{}],
-    "phone_get_tree": [{}, {"format":"json","only_interactive":false,"max_nodes":120,"settle":"normal"}],
-    "phone_screenshot": [
+    "run": [
+      {"target":"phone","code":"return phone.read()"},
+      {"target":"phone","code":"return phone.notifications()"},
+      {"target":"phone","code":"return phone.notificationAction({action_key:args.key})","args":{"key":"button-key"}},
+      {"target":"phone","code":"return phone.clipboard('write',{text:'Hello'})"},
+      {"target":"browser","task_id":"t7","code":"return browser.page('p1').click('@5')"},
+      {"target":"browser","task_id":"t7","code":"return browser.page('p1').click({ref:'@5'})"},
+      {"target":"browser","task_id":"t7","code":"return browser.page('p1').type('x',{target:{ref:'@5'}})"},
+      {"target":"browser","task_id":"t7","code":"return browser.page('p1').paste()"},
+      {"target":"browser","task_id":"t7","code":"return browser.page('p1').paste({css:'#note'})"},
+      {"target":"phone","code":"return phone.key(\"paste\")"},
+      {"target":"both","code":"return browser.tabs()","task_id":"t7","timeout_ms":5000,"args":{"key":null}},
+      {"name":"job","target":"phone"},
+      {"name":"job"}
+    ],
+    "help": [
       {},
-      {"grid":true,"grid_step":10,"quality":75,"max_width":720,"center_x":0,"center_y":0,"zoom":1.5,"coord_space":"screenshot","screenshot_id":"s"},
-      {"grid":false,"crop":{"x":0,"y":0,"width":1,"height":1,"coord_space":"screenshot","screenshot_id":"s"}}
+      {"topic":"phone.key"},
+      {"topic":"phone.notificationAction"},
+      {"topic":"page.click"},
+      {"topic":"page.paste"}
     ],
-    "phone_click": [
-      {"node_id":1,"double_click":true,"long_click":false,"return_screenshot":false,"return_tree":false,"settle":"none"},
-      {"x":0,"y":0,"coord_space":"screenshot","screenshot_id":"s"},
-      {"text":"A","desc":"B","hint":"C","text_regex":" ","res_id":"id","class":"Button","editable":false,"clickable":false,"within":{"text":"row"},"index":0},
-      {"target":"A"},
-      {"target":"#"},
-      {"target":{"text":"A","index":0,"within":{"clickable":false}}}
+    "screenshot": [
+      {"target":"phone"},
+      {"target":"phone","grid":true,"grid_step":10,"quality":75,"max_width":720,"center_x":0,"center_y":0,"zoom":1.5,"coord_space":"screenshot","screenshot_id":"s"},
+      {"target":"phone","grid":false,"crop":{"x":0,"y":0,"width":1,"height":1,"coord_space":"screenshot","screenshot_id":"s"}},
+      {"target":"browser","task_id":"t1","page":"p1"}
     ],
-    "phone_clipboard": [{"action":"read"},{"action":"write","text":""}],
-    "phone_files": [
+    "status": [
+      {}
+    ],
+    "scripts": [
+      {"action":"list"},
+      {"action":"get","name":"job"},
+      {"target":"phone","action":"save","name":"job","code":"return args.text","args_schema":{"text":{"type":"string"}},"description":"Example"},
+      {"action":"delete","name":"job"}
+    ],
+    "request_control": [
+      {"target":"phone"},
+      {"target":"browser","task_id":"t1","page":"p1"}
+    ],
+    "release": [
+      {"target":"phone"},
+      {"target":"browser","task_id":"t1"}
+    ],
+    "files": [
       {"action":"copy","source":"file_a","destination":"gallery","filename":"a.jpg","operation_id":"copy"},
       {"action":"write","filename":"a.txt","mime_type":"text/plain","destination":"downloads","data_base64":"YWJj","operation_id":"write","sha256":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"},
       {"action":"list","location":"handles","query":"","limit":20},
       {"action":"get","file_id":"file_a","encoding":"metadata"}
     ],
-    "phone_type": [
-      {"text":"","append":false,"submit":false,"ime_fallback":false,"return_tree":false,"settle":"fast"},
-      {"node_id":1,"submit":true},
-      {"text":"A","target":{"editable":true,"within":"#form","hint":"B","index":0}}
-    ],
-    "phone_scroll": [
-      {},
-      {"direction":"up","until_text":"Done","node_id":1,"exact":false,"max_scrolls":8,"return_tree":false,"settle":"none"},
-      {"x1":0,"y1":0,"x2":1,"y2":1,"duration_ms":300,"coord_space":"screenshot","screenshot_id":"s"}
-    ],
-    "phone_drag": [
-      {"from_node_id":1,"to_node_id":2,"hold_ms":0,"duration_ms":500,"return_tree":false,"return_screenshot":false,"settle":"fast"},
-      {"from":{"text":"A","index":0,"within":{"res_id":"row"}},"to":{"desc":"B","within":"row"}},
-      {"x1":0,"y1":0,"x2":1,"y2":1,"coord_space":"screenshot","screenshot_id":"s"}
-    ],
-    "phone_pinch": [
-      {"scale":2,"node_id":1,"duration_ms":400,"return_tree":false,"return_screenshot":false,"settle":"fast"},
-      {"scale":0.5,"center_x":0,"center_y":0,"coord_space":"screenshot","screenshot_id":"s"}
-    ],
-    "phone_key": [{"key":"enter","repeat":1,"return_tree":false,"settle":"fast"}],
-    "phone_wait": [{"text":"A","desc":"B","hint":"C","text_regex":"x","class":"Button","res_id":"id","editable":false,"clickable":false,"within":{"hint":"A"},"text_gone":"X","package":"app","exact":false,"timeout_ms":0,"return_tree":false,"settle":"normal"}],
-    "phone_global_action": [{"action":"back","return_tree":false,"settle":"normal"}],
-    "phone_list_apps": [{},{"query":""}],
-    "phone_open_app": [{"app":"Maps","timeout_ms":0,"return_tree":false,"settle":"fast"}],
-    "phone_open_url": [{"url":"https://example.org"},{"url":"https://example.org","allow_deep_link":false,"wait_package":"app","timeout_ms":0,"return_tree":false,"settle":"fast"}],
-    "phone_release": [{}],
-    "phone_notifications": [{},{"package_filter":"","limit":30,"only_replyable":false}],
-    "phone_notification_action": [{"action_key":"button"}],
-    "phone_reply_notification": [{"reply_key":"r","message":"Hi","operation_id":"reply","allow_duplicate":false}],
-    "phone_read_list": [{"within":"##list","group_selector":"##"}, {},{"direction":"down","max_scrolls":0,"max_items":1,"within":{"res_id":"items"},"item_res_id":"row","stop_on_text":"Done","stop_regex":"end","exact":false,"group_selector":{"class":"Heading"},"return_tree":false,"settle":"none"}],
-    "phone_update": [{}],
-    "phone_script": [{"code":"return 0;"},{"code":"return args;","args":{"timeout_ms":null,"nested":[null]},"timeout_ms":1,"approval_id":"a"}],
-    "phone_run_script": [{"name":"job"},{"name":"job","args":{"free":null},"timeout_ms":60000,"approval_id":"a"}],
-    "phone_scripts": [{"action":"list"},{"action":"get","name":"job"},{"action":"delete","name":"job","approval_id":"a"},{"action":"save","name":"job","description":"","code":"return 0;","approval_id":"a"}]
+    "update": [
+      {}
+    ]
   },
   "invalid": [
-    {"name":"phone_click","args":{"target":{"text":"A","desc":"\u0085"}}},
-    {"name":"phone_read_list","args":{"within":"#\u0085"}},
-    {"name":"phone_files","args":{"action":"copy","source":"file_a","destination":"gallery","operation_id":"\u0085"}},
-    {"name":"phone_click","args":{"res_id":"#"}},
-    {"name":"phone_click","args":{"target":{"text":"A","within":" # "}}},
-    {"name":"phone_read_list","args":{"item_res_id":"#"}},
-    {"name":"phone_read_list","args":{"group_selector":"#"}},
-    {"name":"phone_open_url","args":{"url":"https://example.org","timeout_ms":0}},
-    {"name":"phone_open_app","args":{"app":"Maps","timeout_ms":10001}},
-    {"name":"phone_click","args":{"node_id":2147483648}},
-    {"name":"phone_click","args":{"target":{"text":"Send","within":{"text":null,"class":"Row"}}}},
-    {"name":"phone_click","args":{"text":"Send","within":{"index":0,"text":"Row"}}},
-    {"name":"phone_type","args":{"text":"","target":{"hint":"A","index":null}}},
-    {"name":"phone_scroll","args":{"max_scrolls":2}},
-    {"name":"phone_scroll","args":{"until_text":""}},
-    {"name":"phone_read_list","args":{"group_selector":{"text":"A","within":"B"}}},
-    {"name":"phone_screenshot","args":{"crop":{"x":0,"y":0,"width":1,"height":1,"screenshot_id":"s"}}},
-    {"name":"phone_notification_action","args":{"notification_key":"n","action_index":0}},
-    {"name":"phone_notification_action","args":{"action_key":"button","action_index":0}},
-    {"name":"phone_notification_action","args":{"action_key":" "}},
-    {"name":"phone_notification_action","args":{"action_key":null}},
-    {"name":"phone_reply_notification","args":{"message":"m","reply_key":"r","operation_id":""}},
-    {"name":"phone_files","args":{"action":"write","filename":"a.txt","data_base64":"YQ==","destination":"downloads","mime_type":"TEXT/PLAIN","operation_id":"1"}},
-    {"name":"phone_script","args":{"code":"click('a')","timeout_ms":null}},
-    {"name":"phone_script","args":{"code":"click('a')","args":null}},
-    {"name":"phone_run_script","args":{"name":" job "}},
-    {"name":"phone_scripts","args":{"action":"get"}},
-    {"name":"phone_scripts","args":{"action":"save","name":"job"}},
-    {"name":"phone_scripts","args":{"action":"delete"}},
-    {"name":"phone_scripts","args":{"action":"list","code":null}},
-    {"name":"phone_type","args":{"submit":false}},
-    {"name":"phone_click","args":{"target":{"index":0}}},
-    {"name":"phone_click","args":{"text":"A","target":"B"}},
-    {"name":"phone_pinch","args":{"scale":1}},
-    {"name":"phone_read_list","args":{"exact":true}},
-    {"name":"phone_key","args":{"key":"select_all","repeat":2}},
-    {"name":"phone_drag","args":{"from":"A","to_node_id":2,"x2":1,"y2":2}},
-    {"name":"phone_scroll","args":{"x1":1,"x2":2,"y1":0,"y2":0,"direction":"down"}},
-    {"name":"phone_clipboard","args":{"action":"read","text":""}},
-    {"name":"phone_files","args":{"action":"write","filename":"test.txt","destination":"downloads","mime_type":"text/plain","data_base64":"YWJj"}},
-    {"name":"phone_files","args":{"action":"list","encoding":"metadata"}},
-    {"name":"phone_script","args":{"code":"return 1;","timeout_ms":0}}
+    {"name":"scripts","args":{"action":"delete","name":"job","approval_id":"old"}},
+    {"name":"run","args":{"target":"phone","code":"return 1","approval_id":"old"}},
+    {"name":"run","args":{}},
+    {"name":"run","args":{"code":"abc"}},
+    {"name":"run","args":{"name":"job","code":"abc","target":"phone"}},
+    {"name":"run","args":{"target":"phone","task_id":"t","code":"ok"}},
+    {"name":"run","args":{"name":"job","args":null}},
+    {"name":"run","args":{"name":"job","timeout_ms":0}},
+    {"name":"screenshot","args":{}},
+    {"name":"screenshot","args":{"target":"browser","task_id":"t1","page":"p1","crop":{"x":1,"y":1,"width":5,"height":5}}},
+    {"name":"screenshot","args":{"target":"browser","task_id":"t1","page":"tab1"}},
+    {"name":"screenshot","args":{"target":"phone","page":"p1"}},
+    {"name":"request_control","args":{"target":"browser"}},
+    {"name":"request_control","args":{"target":"both"}},
+    {"name":"release","args":{"target":"browser"}},
+    {"name":"release","args":{"target":"browser","task_id":"t1","page":"p1"}},
+    {"name":"scripts","args":{"action":"save","name":"job","code":"x"}},
+    {"name":"scripts","args":{"action":"save","target":"phone","name":"job","code":"x","args_schema":{"a":{"type":"array"}}}},
+    {"name":"scripts","args":{"action":"run","name":"job"}},
+    {"name":"update","args":{"url":"x"}},
+    {"name":"files","args":{"action":"copy","source":"file_a","destination":"gallery","operation_id":"\u0085"}},
+    {"name":"screenshot","args":{"target":"phone","crop":{"x":0,"y":0,"width":1,"height":1,"screenshot_id":"s"}}},
+    {"name":"files","args":{"action":"write","filename":"a.txt","data_base64":"YQ==","destination":"downloads","mime_type":"TEXT/PLAIN","operation_id":"1"}},
+    {"name":"scripts","args":{"action":"get"}},
+    {"name":"scripts","args":{"action":"save","name":"job"}},
+    {"name":"scripts","args":{"action":"delete"}},
+    {"name":"scripts","args":{"action":"list","code":null}},
+    {"name":"files","args":{"action":"write","filename":"test.txt","destination":"downloads","mime_type":"text/plain","data_base64":"YWJj"}},
+    {"name":"files","args":{"action":"list","encoding":"metadata"}}
   ]
 }

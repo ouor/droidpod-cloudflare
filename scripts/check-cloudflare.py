@@ -20,11 +20,9 @@ HOOKS = [
     (SRC + "TsSupervisor.java", "CloudflareTunnel.putEnv(svc, env);"),
     (SRC + "BridgeService.java", "if (CloudflareTunnel.handleEvent(this, event)) return;"),
     (SRC + "BridgeService.java", "PACKAGE = CloudflareTunnel.appId();"),
-    ("android-app/build.sh", "--rename-manifest-package com.ouor.droidpod --rename-resources-package com.ouor.droidpod"),
+    ("android-app/build.gradle", "apply from: 'cloudflare/cloudflare.gradle'"),
     (SRC + "MainActivity.java", "CloudflareUi.install(this, netCard);"),
     (SRC + "MainActivity.java", "CloudflareUi.adjust(this, "),
-    ("android-app/build.sh", '--auto-add-overlay -R "$BUILD/cloudflare-res.zip" -R "$BUILD/cloudflare-overrides.zip"'),
-    ("android-app/test-robolectric.sh", '--auto-add-overlay -R "$OUT/cloudflare-res.zip"'),
 ]
 PLACEHOLDER = re.compile(r"%\d+\$[sd]")
 
@@ -34,9 +32,10 @@ def strings(path):
 
 
 errors = []
-# CloudflareTunnel.appId() takes the process name for the package name.
-if "android:process" in (APP / "AndroidManifest.xml").read_text(encoding="utf-8"):
-    errors.append("AndroidManifest.xml: a component has its own process, so CloudflareTunnel.appId() is wrong in it")
+# CloudflareTunnel.appId() takes the process name up to a colon for the package name.
+for name in ("AndroidManifest.xml", "engine-manifest.xml"):
+    if re.search(r'android:process="[^:]', (APP / name).read_text(encoding="utf-8")):
+        errors.append(f"{name}: a component's process has a name of its own, so CloudflareTunnel.appId() is wrong in it")
 for name, text in HOOKS:
     if (ROOT / name).read_text(encoding="utf-8").count(text) != 1:
         errors.append(f"{name}: the hook `{text.split(chr(10))[0]}` is missing or doubled")

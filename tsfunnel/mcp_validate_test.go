@@ -35,7 +35,7 @@ func TestPhoneTypeRejectsTopLevelSelectorsAndConflicts(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			text, isErr := callTool(t, app, context.Background(), "phone_type", tc.args)
+			text, isErr := callAction(t, app, context.Background(), "type", tc.args)
 			m := decode(t, text)
 			if !isErr || m["outcome"] != outcomeNotSent || m["error_code"] != "invalid_args" {
 				t.Fatalf("got isErr=%v %s", isErr, text)
@@ -74,7 +74,7 @@ func TestPhoneClickAndScrollRejectConflictsAndUnknownArgs(t *testing.T) {
 		{"node_id": 1001.5},
 	}
 	for i, args := range clickBad {
-		text, isErr := callTool(t, app, context.Background(), "phone_click", args)
+		text, isErr := callAction(t, app, context.Background(), "click", args)
 		m := decode(t, text)
 		if !isErr || m["outcome"] != outcomeNotSent || m["error_code"] != "invalid_args" {
 			t.Errorf("click case %d (%v): got isErr=%v %s", i, args, isErr, text)
@@ -93,7 +93,7 @@ func TestPhoneClickAndScrollRejectConflictsAndUnknownArgs(t *testing.T) {
 		{"x1": 10, "y1": 20, "x2": 30, "y2": 40, "screenshot_id": "s1"},
 	}
 	for i, args := range scrollBad {
-		text, isErr := callTool(t, app, context.Background(), "phone_scroll", args)
+		text, isErr := callAction(t, app, context.Background(), "scroll", args)
 		m := decode(t, text)
 		if !isErr || m["outcome"] != outcomeNotSent || m["error_code"] != "invalid_args" {
 			t.Errorf("scroll case %d (%v): got isErr=%v %s", i, args, isErr, text)
@@ -103,7 +103,7 @@ func TestPhoneClickAndScrollRejectConflictsAndUnknownArgs(t *testing.T) {
 	// Non-object arguments in tools/call are rejected cleanly.
 	resp := app.handleRPC(context.Background(), map[string]any{
 		"jsonrpc": "2.0", "id": 1, "method": "tools/call",
-		"params": map[string]any{"name": "phone_click", "arguments": "not-an-object"},
+		"params": map[string]any{"name": "run", "arguments": "not-an-object"},
 	})
 	res := resp["result"].(map[string]any)
 	if res["isError"] != true {
@@ -126,58 +126,59 @@ func TestOtherToolsRejectUnknownArgs(t *testing.T) {
 		tool string
 		args map[string]any
 	}{
-		{"phone_status", map[string]any{"extra": 1}},
-		{"phone_get_tree", map[string]any{"format": "xml"}},
-		{"phone_get_tree", map[string]any{"extra": 1}},
-		{"phone_screenshot", map[string]any{"extra": 1}},
-		{"phone_screenshot", map[string]any{"save_to_gallery": true}},
-		{"phone_files", map[string]any{"action": "copy", "source": "file_example", "destination": "gallery", "extra": 1}},
-		{"phone_files", map[string]any{"action": "move", "source": "file_example", "destination": "gallery"}},
-		{"phone_files", map[string]any{"source": "file_example", "destination": "gallery"}},
-		{"phone_files", map[string]any{"action": "copy", "source": "", "destination": "gallery"}},
-		{"phone_files", map[string]any{"action": "copy", "source": "   ", "destination": "gallery"}},
-		{"phone_files", map[string]any{"action": "copy", "source": 42, "destination": "gallery"}},
-		{"phone_files", map[string]any{"action": "copy", "destination": "gallery"}},
-		{"phone_files", map[string]any{"action": "copy", "source": "file_example", "destination": "documents"}},
-		{"phone_files", map[string]any{"action": "copy", "source": "file_example", "destination": "/sdcard/Download"}},
-		{"phone_files", map[string]any{"action": "copy", "source": "file_example", "destination": 1}},
-		{"phone_files", map[string]any{"action": "copy", "source": "file_example"}},
-		{"phone_files", map[string]any{"action": "copy"}},
-		{"phone_screenshot", map[string]any{"crop": map[string]any{"x": 0, "y": 0, "width": 10, "height": 10, "extra": 1}}},
-		{"phone_screenshot", map[string]any{"center_x": 10, "center_y": 10, "zoom": 2, "crop": map[string]any{"x": 0, "y": 0, "width": 10, "height": 10}}},
-		{"phone_wait", map[string]any{"within": "#box"}},
-		{"phone_wait", map[string]any{"text": "OK", "extra": 1}},
-		{"phone_click", map[string]any{"text": "OK", "long_click": true, "double_click": true}},
-		{"phone_drag", map[string]any{"from_node_id": 1, "to_node_id": 2, "extra": 1}},
-		{"phone_drag", map[string]any{"from_node_id": 1, "x1": 10, "y1": 20, "to_node_id": 2}},
-		{"phone_pinch", map[string]any{"scale": 1.0}},
-		{"phone_pinch", map[string]any{"scale": 2.0, "node_id": 1, "center_x": 10, "center_y": 20}},
-		{"phone_key", map[string]any{"key": "select_all", "repeat": 2}},
-		{"phone_key", map[string]any{"key": "enter", "extra": 1}},
-		{"phone_clipboard", map[string]any{"action": "read", "text": "no"}},
-		{"phone_clipboard", map[string]any{"action": "write"}},
-		{"phone_clipboard", map[string]any{"action": "write", "text": 42}},
-		{"phone_clipboard", map[string]any{"action": "paste"}},
-		{"phone_global_action", map[string]any{"action": "reboot"}},
-		{"phone_open_app", map[string]any{"package": "com.android.chrome"}},
-		{"phone_open_app", map[string]any{"app": "Maps", "timeout_ms": "long"}},
-		{"phone_open_app", map[string]any{"app": "Maps", "timeout_ms": -1}},
-		{"phone_open_url", map[string]any{"url": "https://example.com", "extra": true}},
-		{"phone_open_url", map[string]any{"url": "https://example.com", "wait_package": " "}},
-		{"phone_open_url", map[string]any{"url": "https://example.com", "wait_package": 1}},
-		{"phone_open_url", map[string]any{"url": "https://example.com", "timeout_ms": 5000}},
-		{"phone_open_url", map[string]any{"url": "https://example.com", "wait_package": "com.example", "timeout_ms": -1}},
-		{"phone_release", map[string]any{"force": true}},
-		{"phone_notifications", map[string]any{"package": "com.whatsapp"}},
-		{"phone_reply_notification", map[string]any{"key": "k", "message": "hi"}},
-		{"phone_read_list", map[string]any{"direction": "left"}},
-		{"phone_read_list", map[string]any{"group_selector": map[string]any{"text": "Today", "extra": 1}}},
-		{"phone_script", map[string]any{"code": "return 1;", "extra": 1}},
-		{"phone_run_script", map[string]any{"name": "job", "extra": 1}},
-		{"phone_scripts", map[string]any{"action": "list", "code": "return 1;"}},
+		{"status", map[string]any{"extra": 1}},
+		{"get_tree", map[string]any{"format": "xml"}},
+		{"get_tree", map[string]any{"extra": 1}},
+		{"screenshot", map[string]any{"target": "phone", "extra": 1}},
+		{"screenshot", map[string]any{"target": "phone", "save_to_gallery": true}},
+		{"files", map[string]any{"action": "copy", "source": "file_example", "destination": "gallery", "extra": 1}},
+		{"files", map[string]any{"action": "move", "source": "file_example", "destination": "gallery"}},
+		{"files", map[string]any{"source": "file_example", "destination": "gallery"}},
+		{"files", map[string]any{"action": "copy", "source": "", "destination": "gallery"}},
+		{"files", map[string]any{"action": "copy", "source": "   ", "destination": "gallery"}},
+		{"files", map[string]any{"action": "copy", "source": 42, "destination": "gallery"}},
+		{"files", map[string]any{"action": "copy", "destination": "gallery"}},
+		{"files", map[string]any{"action": "copy", "source": "file_example", "destination": "documents"}},
+		{"files", map[string]any{"action": "copy", "source": "file_example", "destination": "/sdcard/Download"}},
+		{"files", map[string]any{"action": "copy", "source": "file_example", "destination": 1}},
+		{"files", map[string]any{"action": "copy", "source": "file_example"}},
+		{"files", map[string]any{"action": "copy"}},
+		{"screenshot", map[string]any{"target": "phone", "crop": map[string]any{"x": 0, "y": 0, "width": 10, "height": 10, "extra": 1}}},
+		{"screenshot", map[string]any{"target": "phone", "center_x": 10, "center_y": 10, "zoom": 2, "crop": map[string]any{"x": 0, "y": 0, "width": 10, "height": 10}}},
+		{"wait", map[string]any{"within": "#box"}},
+		{"wait", map[string]any{"text": "OK", "extra": 1}},
+		{"click", map[string]any{"text": "OK", "long_click": true, "double_click": true}},
+		{"drag", map[string]any{"from_node_id": 1, "to_node_id": 2, "extra": 1}},
+		{"drag", map[string]any{"from_node_id": 1, "x1": 10, "y1": 20, "to_node_id": 2}},
+		{"pinch", map[string]any{"scale": 1.0}},
+		{"pinch", map[string]any{"scale": 2.0, "node_id": 1, "center_x": 10, "center_y": 20}},
+		{"key", map[string]any{"key": "paste", "repeat": 2}},
+		{"key", map[string]any{"key": "select_all", "repeat": 2}},
+		{"key", map[string]any{"key": "enter", "extra": 1}},
+		{"clipboard", map[string]any{"action": "read", "text": "no"}},
+		{"clipboard", map[string]any{"action": "write"}},
+		{"clipboard", map[string]any{"action": "write", "text": 42}},
+		{"clipboard", map[string]any{"action": "paste"}},
+		{"global_action", map[string]any{"action": "reboot"}},
+		{"open_app", map[string]any{"package": "com.android.chrome"}},
+		{"open_app", map[string]any{"app": "Maps", "timeout_ms": "long"}},
+		{"open_app", map[string]any{"app": "Maps", "timeout_ms": -1}},
+		{"open_url", map[string]any{"url": "https://example.com", "extra": true}},
+		{"open_url", map[string]any{"url": "https://example.com", "wait_package": " "}},
+		{"open_url", map[string]any{"url": "https://example.com", "wait_package": 1}},
+		{"open_url", map[string]any{"url": "https://example.com", "timeout_ms": 5000}},
+		{"open_url", map[string]any{"url": "https://example.com", "wait_package": "com.example", "timeout_ms": -1}},
+		{"release", map[string]any{"force": true}},
+		{"get_notifications", map[string]any{"package": "com.whatsapp"}},
+		{"reply_notification", map[string]any{"key": "k", "message": "hi"}},
+		{"read_list", map[string]any{"direction": "left"}},
+		{"read_list", map[string]any{"group_selector": map[string]any{"text": "Today", "extra": 1}}},
+		{"run", map[string]any{"code": "return 1;", "extra": 1}},
+		{"run", map[string]any{"name": "job", "extra": 1}},
+		{"scripts", map[string]any{"action": "list", "code": "return 1;"}},
 	}
 	for _, tc := range cases {
-		text, isErr := callTool(t, app, context.Background(), tc.tool, tc.args)
+		text, isErr := callAction(t, app, context.Background(), tc.tool, tc.args)
 		m := decode(t, text)
 		if !isErr || m["error_code"] != "invalid_args" {
 			t.Errorf("%s %v: got isErr=%v %s", tc.tool, tc.args, isErr, text)
@@ -215,21 +216,21 @@ func TestScriptErgonomicsAndValidationParity(t *testing.T) {
 		globalAction("back", {return_tree: false});
 		var f = find("Total", {within: "#summary", max: 10});
 		var sc = read();
-		var st = status();
-		return {node_id: sc.nodes[0].node_id, has_format: ("format" in sc), has_scripts: !!st.scripts, found: f.count};
+
+		return {node_id: sc.nodes[0].node_id, has_format: ("format" in sc),  found: f.count};
 	`, nil)
 	if out["ok"] != true {
 		t.Fatalf("ergonomic script failed: %v", out)
 	}
 	res := out["result"].(map[string]any)
-	if res["node_id"] != float64(2001) || res["has_format"] != false || res["has_scripts"] != true || res["found"] != float64(1) {
+	if res["node_id"] != float64(2001) || res["has_format"] != false || res["found"] != float64(1) {
 		t.Fatalf("unexpected result: %v", res)
 	}
 	b.mu.Lock()
 	params := append([]map[string]any(nil), b.params...)
 	actions := append([]string(nil), b.actions...)
 	b.mu.Unlock()
-	if strings.Join(actions, ",") != "type,type,global_action,find,get_tree,status" {
+	if strings.Join(actions, ",") != "type,type,global_action,find,get_tree" {
 		t.Fatalf("actions = %v", actions)
 	}
 	if params[0]["text"] != "hello" || params[0]["submit"] != true {
@@ -248,8 +249,8 @@ func TestScriptErgonomicsAndValidationParity(t *testing.T) {
 	// 2. Misplaced selector keys in script type() and non-object opts are caught as invalid_args.
 	beforeCalls := len(b.list())
 	out = runTestScript(t, app, fullCaller, `
-		var errs = {};
-		function cap(k, fn) { try { fn(); errs[k] = "ok"; } catch (e) { errs[k] = e.code + ":" + e.message; } }
+		var errs:any = {};
+		function cap(k:string, fn:()=>unknown) { try { fn(); errs[k] = "ok"; } catch (e:any) { errs[k] = e.code + ":" + e.message; } }
 		cap("type_res_id", function() { type("Hello", {res_id: "second"}); });
 		cap("type_both_text", function() { type("a", {text: "b"}); });
 		cap("type_dup_objs", function() { type({text: "A", node_id: 1001}, {text: "B", node_id: 1002}); });
@@ -289,9 +290,9 @@ func TestScriptErgonomicsAndValidationParity(t *testing.T) {
 
 	// 3. readField throws no_match (unified with other tools), and wait_timeout carries a hint.
 	out = runTestScript(t, app, fullCaller, `
-		var codes = {};
-		try { readField("Missing"); } catch (e) { codes.rf = e.code; }
-		try { wait("Never", {timeout_ms: 10}); } catch (e) { codes.wait = e.code; codes.waitHint = !!e.hint; }
+		var codes:any = {};
+		try { readField("Missing"); } catch (e:any) { codes.rf = e.code; }
+		try { wait("Never", {timeout_ms: 10}); } catch (e:any) { codes.wait = e.code; codes.waitHint = !!e.hint; }
 		return codes;
 	`, nil)
 	if out["ok"] != true {
@@ -327,13 +328,18 @@ func TestMCPResourcesListReadAndErrors(t *testing.T) {
 		t.Error("the installed skill should not include the migration appendix")
 	}
 
-	// resources/list returns guide and script-api for both read-only and full callers.
+	// Every paired client can discover and read the same guides.
 	for _, caller := range []rpcCaller{readCaller, fullCaller} {
 		ctx := withCaller(context.Background(), caller)
 		listResp := app.handleRPC(ctx, map[string]any{"jsonrpc": "2.0", "id": 2, "method": "resources/list"})
 		list := listResp["result"].(map[string]any)["resources"].([]map[string]any)
-		if len(list) != 2 {
-			t.Fatalf("caller %s: got %d resources, want 2", caller.Scope, len(list))
+		want := map[string]string{
+			"droidpod://guide":                     guideResourceText + "\n" + migrationResourceText,
+			"droidpod://script-api":                scriptGuide(""),
+			"droidpod://guide/phone":               phoneWorkflow,
+			"droidpod://guide/browser":             browserWorkflow,
+			"droidpod://guide/handoff-and-scripts": handoffWorkflow,
+			"droidpod://guide/ops":                 opsWorkflow,
 		}
 		for _, r := range list {
 			uri := r["uri"].(string)
@@ -346,13 +352,16 @@ func TestMCPResourcesListReadAndErrors(t *testing.T) {
 				t.Fatalf("read %s unexpected contents: %v", uri, readResp)
 			}
 			body := contents[0]["text"].(string)
-			if uri == "droidpod://guide" {
-				checkConnectionHelp(t, uri, body)
+			if expected, ok := want[uri]; !ok || body != expected {
+				t.Errorf("caller %s: unexpected resource or contents for %s", caller.ClientID, uri)
 			}
-			if !strings.Contains(body, "migration") || !strings.Contains(body, "undefined") ||
-				!strings.Contains(body, "timeout_ms") {
+			delete(want, uri)
+			if uri == "droidpod://guide" && (!strings.Contains(body, "## Input migration") || !strings.Contains(body, "timeout_ms")) {
 				t.Errorf("%s must explain input migration on request", uri)
 			}
+		}
+		for uri := range want {
+			t.Errorf("caller %s: missing resource %s", caller.ClientID, uri)
 		}
 	}
 
@@ -372,19 +381,15 @@ func TestMCPResourcesListReadAndErrors(t *testing.T) {
 		t.Errorf("unknown uri = %v, want -32002", unknownURI)
 	}
 
-	// phone_status, script status(), and key error hints also surface resource URIs for API-only callers.
+	// Status and key error hints also surface resource URIs for API-only callers.
 	bridgeApp, _ := newScriptApp(t, nil)
-	stText, stErr := callTool(t, bridgeApp, withCaller(context.Background(), fullCaller), "phone_status", nil)
+	stText, stErr := callTool(t, bridgeApp, withCaller(context.Background(), fullCaller), "status", nil)
 	if stErr {
-		t.Fatalf("phone_status failed: %s", stText)
+		t.Fatalf("status failed: %s", stText)
 	}
 	stRes, _ := decode(t, stText)["resources"].([]any)
-	if len(stRes) != 2 || stRes[0] != "droidpod://guide" || stRes[1] != "droidpod://script-api" {
-		t.Errorf("phone_status resources = %v", stRes)
-	}
-	scriptSt := runTestScript(t, bridgeApp, fullCaller, `return status().resources;`, nil)
-	if r, _ := scriptSt["result"].([]any); len(r) != 2 || r[0] != "droidpod://guide" || r[1] != "droidpod://script-api" {
-		t.Errorf("script status().resources = %v", scriptSt)
+	if testJSONV1(stRes) != testJSONV1(mcpResourceURIs()) {
+		t.Errorf("status resources = %v", stRes)
 	}
 	for code, want := range map[string]string{
 		"invalid_args":        "tools/list",
@@ -410,7 +415,7 @@ func TestReviewRegressions(t *testing.T) {
 		return nil
 	})
 	out := runTestScript(t, app, fullCaller, `
-		var field = read().nodes.filter(function (n) { return n.res_id === "recipient"; })[0];
+		var field = read().nodes.filter(function (n:any) { return n.res_id === "recipient"; })[0];
 		type("Alice", {node_id: field.id, submit: true});
 	`, nil)
 	if out["ok"] != false || out["outcome"] != outcomeNotSent || out["error_code"] != "invalid_args" {
@@ -425,11 +430,11 @@ func TestReviewRegressions(t *testing.T) {
 		}
 	}
 
-	// Optional non-target options with undefined (e.g. args.limit / args.timeout)
+	// Optional non-target options with undefined (e.g. (args as any).limit / (args as any).timeout)
 	// remain allowed and fall back to defaults.
 	optOut := runTestScript(t, app, fullCaller, `
-		var sc = read({max_nodes: args.limit, settle: args.settle});
-		var w = wait("Done", {timeout_ms: args.timeout});
+		var sc = read({max_nodes: (args as any).limit, settle: (args as any).settle});
+		var w = wait("Done", {timeout_ms: (args as any).timeout});
 		return {nodes: sc.nodes.length, matched: w.matched};
 	`, nil)
 	if optOut["ok"] != true {
@@ -438,11 +443,11 @@ func TestReviewRegressions(t *testing.T) {
 
 	// H2: A script that already sent an input before failing with invalid_args
 	// must NOT tell the agent "Nothing was sent."
-	text, isErr := callTool(t, app, withCaller(context.Background(), fullCaller), "phone_script", map[string]any{
-		"code": `click("Send"); read("json");`,
+	text, isErr := callTool(t, app, withCaller(context.Background(), fullCaller), "run", map[string]any{
+		"target": "phone", "code": `phone.click("Send"); (phone as any).read("json");`,
 	})
 	m := decode(t, text)
-	if !isErr || m["outcome"] != outcomeSent || m["error_code"] != "invalid_args" || m["failed_call"] != "read" {
+	if !isErr || m["outcome"] != outcomeSent || m["error_code"] != "invalid_args" || m["failed_call"] != "phone.read" {
 		t.Fatalf("partial script failure got isErr=%v %s", isErr, text)
 	}
 	hint, _ := m["hint"].(string)
@@ -456,31 +461,14 @@ func TestReviewRegressions(t *testing.T) {
 		t.Errorf("addHint on outcome=sent got %q", h2)
 	}
 
-	// M1: status().screen_lease uses JSON field names both inside JS and when returned.
-	leaseOut := runTestScript(t, app, fullCaller, `
-		var sl = status().screen_lease;
-		return {mine: sl.mine, in_flight: sl.in_flight, tool: sl.active_tool, raw: sl};
-	`, nil)
-	if leaseOut["ok"] != true {
-		t.Fatalf("status().screen_lease script failed: %v", leaseOut)
-	}
-	lr := leaseOut["result"].(map[string]any)
-	raw, _ := lr["raw"].(map[string]any)
-	if lr["mine"] != true || lr["in_flight"] != true || lr["tool"] != "phone_script" ||
-		raw["mine"] != true || raw["in_flight"] != true || raw["active_tool"] != "phone_script" {
-		t.Fatalf("status().screen_lease mismatch: %v", lr)
-	}
-
-	// L1: Read-only token calling mutating phone_scripts with invalid args gets
-	// insufficient_scope before invalid_args.
 	for _, args := range []map[string]any{
 		{"action": "save", "code": 123},
 		{"action": "delete", "extra": 1},
 	} {
-		respText, respErr := callTool(t, app, withCaller(context.Background(), readCaller), "phone_scripts", args)
+		respText, respErr := callTool(t, app, withCaller(context.Background(), readCaller), "scripts", args)
 		rm := decode(t, respText)
-		if !respErr || rm["error_code"] != "insufficient_scope" {
-			t.Errorf("read-only phone_scripts %v got isErr=%v %s, want insufficient_scope", args, respErr, respText)
+		if !respErr || rm["error_code"] != "invalid_args" {
+			t.Errorf("scripts %v got isErr=%v %s, want invalid_args", args, respErr, respText)
 		}
 	}
 }
@@ -500,21 +488,21 @@ func TestClickTargetAliasAndBooleanSelectorFilters(t *testing.T) {
 		tool string
 		args map[string]any
 	}{
-		{"phone_click", map[string]any{"target": map[string]any{"text": "Weather", "editable": false, "clickable": true, "within": map[string]any{"res_id": "list", "clickable": false}, "index": 0}, "long_click": true}},
-		{"phone_click", map[string]any{"target": "Submit", "return_tree": false}},
-		{"phone_click", map[string]any{"text": "Weather", "editable": false, "clickable": true}},
-		{"phone_click", map[string]any{"editable": true, "index": 0}},
-		{"phone_click", map[string]any{"clickable": false, "text": "Plain"}},
-		{"phone_wait", map[string]any{"text": "Install", "clickable": true, "timeout_ms": 100}},
-		{"phone_wait", map[string]any{"text": "Install", "clickable": false, "timeout_ms": 100}},
-		{"phone_wait", map[string]any{"res_id": "search", "editable": false, "timeout_ms": 100}},
-		{"phone_wait", map[string]any{"editable": true, "timeout_ms": 100}},
-		{"phone_type", map[string]any{"text": "hi", "target": map[string]any{"editable": true, "clickable": true}}},
-		{"phone_drag", map[string]any{"from": map[string]any{"text": "A", "clickable": true}, "to": map[string]any{"text": "B", "editable": false}}},
-		{"phone_read_list", map[string]any{"within": map[string]any{"class": "RecyclerView", "editable": false}, "group_selector": map[string]any{"class": "TextView", "clickable": false}}},
+		{"click", map[string]any{"target": map[string]any{"text": "Weather", "editable": false, "clickable": true, "within": map[string]any{"res_id": "list", "clickable": false}, "index": 0}, "long_click": true}},
+		{"click", map[string]any{"target": "Submit", "return_tree": false}},
+		{"click", map[string]any{"text": "Weather", "editable": false, "clickable": true}},
+		{"click", map[string]any{"editable": true, "index": 0}},
+		{"click", map[string]any{"clickable": false, "text": "Plain"}},
+		{"wait", map[string]any{"text": "Install", "clickable": true, "timeout_ms": 100}},
+		{"wait", map[string]any{"text": "Install", "clickable": false, "timeout_ms": 100}},
+		{"wait", map[string]any{"res_id": "search", "editable": false, "timeout_ms": 100}},
+		{"wait", map[string]any{"editable": true, "timeout_ms": 100}},
+		{"type", map[string]any{"text": "hi", "target": map[string]any{"editable": true, "clickable": true}}},
+		{"drag", map[string]any{"from": map[string]any{"text": "A", "clickable": true}, "to": map[string]any{"text": "B", "editable": false}}},
+		{"read_list", map[string]any{"within": map[string]any{"class": "RecyclerView", "editable": false}, "group_selector": map[string]any{"class": "TextView", "clickable": false}}},
 	}
 	for i, tc := range valid {
-		text, isErr := callTool(t, app, context.Background(), tc.tool, tc.args)
+		text, isErr := callAction(t, app, context.Background(), tc.tool, tc.args)
 		if isErr {
 			t.Fatalf("valid case %d (%s %v) failed: %s", i, tc.tool, tc.args, text)
 		}
@@ -543,35 +531,35 @@ func TestClickTargetAliasAndBooleanSelectorFilters(t *testing.T) {
 		args    map[string]any
 		wantSub string
 	}{
-		{"phone_click", map[string]any{"target": map[string]any{"text": "OK"}, "text": "OK"}, "mix target"},
-		{"phone_click", map[string]any{"target": map[string]any{"text": "OK"}, "within": "#list"}, "mix target"},
-		{"phone_click", map[string]any{"target": map[string]any{"text": "OK"}, "index": 0}, "mix target"},
-		{"phone_click", map[string]any{"target": map[string]any{"text": "OK"}, "editable": false}, "mix target"},
-		{"phone_click", map[string]any{"target": map[string]any{"text": "OK"}, "clickable": true}, "mix target"},
-		{"phone_click", map[string]any{"target": "OK", "text": "OK"}, "mix target"},
-		{"phone_click", map[string]any{"target": map[string]any{"text": "OK"}, "node_id": 1001}, "only one target"},
-		{"phone_click", map[string]any{"target": map[string]any{"text": "OK"}, "x": 10, "y": 20}, "only one target"},
-		{"phone_click", map[string]any{"target": map[string]any{"text": "OK"}, "coord_space": "screenshot"}, "x and y only"},
-		{"phone_click", map[string]any{"target": nil}, "selector object"},
-		{"phone_click", map[string]any{"target": "   "}, "blank"},
-		{"phone_click", map[string]any{"target": map[string]any{}}, "target needs a key"},
-		{"phone_click", map[string]any{"target": map[string]any{"within": "#list"}}, "target needs a key"},
-		{"phone_click", map[string]any{"target": 123}, "selector object"},
-		{"phone_click", map[string]any{"target": map[string]any{"text": "OK", "long_click": true}}, "long_click"},
-		{"phone_click", map[string]any{"node_id": 1001, "clickable": true}, "only one target"},
-		{"phone_click", map[string]any{"node_id": 1001, "editable": false}, "only one target"},
-		{"phone_click", map[string]any{"text": "OK", "editable": nil}, "editable must be a boolean"},
-		{"phone_click", map[string]any{"text": "OK", "clickable": "true"}, "clickable must be a boolean"},
-		{"phone_click", map[string]any{"target": map[string]any{"text": "OK", "editable": "false"}}, "editable must be a boolean"},
-		{"phone_click", map[string]any{"text": "OK", "within": map[string]any{"clickable": nil}}, "clickable must be a boolean"},
-		{"phone_wait", map[string]any{"text": "OK", "editable": nil}, "editable must be a boolean"},
-		{"phone_wait", map[string]any{"text": "OK", "clickable": 1}, "clickable must be a boolean"},
-		{"phone_type", map[string]any{"text": "hi", "editable": true}, "target"},
-		{"phone_type", map[string]any{"text": "hi", "clickable": false}, "target"},
-		{"phone_type", map[string]any{"text": "hi", "target": map[string]any{"text": "Search", "editable": false}}, "editable:false"},
+		{"click", map[string]any{"target": map[string]any{"text": "OK"}, "text": "OK"}, "mix target"},
+		{"click", map[string]any{"target": map[string]any{"text": "OK"}, "within": "#list"}, "mix target"},
+		{"click", map[string]any{"target": map[string]any{"text": "OK"}, "index": 0}, "mix target"},
+		{"click", map[string]any{"target": map[string]any{"text": "OK"}, "editable": false}, "mix target"},
+		{"click", map[string]any{"target": map[string]any{"text": "OK"}, "clickable": true}, "mix target"},
+		{"click", map[string]any{"target": "OK", "text": "OK"}, "mix target"},
+		{"click", map[string]any{"target": map[string]any{"text": "OK"}, "node_id": 1001}, "only one target"},
+		{"click", map[string]any{"target": map[string]any{"text": "OK"}, "x": 10, "y": 20}, "only one target"},
+		{"click", map[string]any{"target": map[string]any{"text": "OK"}, "coord_space": "screenshot"}, "x and y only"},
+		{"click", map[string]any{"target": nil}, "selector object"},
+		{"click", map[string]any{"target": "   "}, "blank"},
+		{"click", map[string]any{"target": map[string]any{}}, "target needs a key"},
+		{"click", map[string]any{"target": map[string]any{"within": "#list"}}, "target needs a key"},
+		{"click", map[string]any{"target": 123}, "selector object"},
+		{"click", map[string]any{"target": map[string]any{"text": "OK", "long_click": true}}, "long_click"},
+		{"click", map[string]any{"node_id": 1001, "clickable": true}, "only one target"},
+		{"click", map[string]any{"node_id": 1001, "editable": false}, "only one target"},
+		{"click", map[string]any{"text": "OK", "editable": nil}, "editable must be a boolean"},
+		{"click", map[string]any{"text": "OK", "clickable": "true"}, "clickable must be a boolean"},
+		{"click", map[string]any{"target": map[string]any{"text": "OK", "editable": "false"}}, "editable must be a boolean"},
+		{"click", map[string]any{"text": "OK", "within": map[string]any{"clickable": nil}}, "clickable must be a boolean"},
+		{"wait", map[string]any{"text": "OK", "editable": nil}, "editable must be a boolean"},
+		{"wait", map[string]any{"text": "OK", "clickable": 1}, "clickable must be a boolean"},
+		{"type", map[string]any{"text": "hi", "editable": true}, "target"},
+		{"type", map[string]any{"text": "hi", "clickable": false}, "target"},
+		{"type", map[string]any{"text": "hi", "target": map[string]any{"text": "Search", "editable": false}}, "editable:false"},
 	}
 	for i, tc := range invalid {
-		text, isErr := callTool(t, app, context.Background(), tc.tool, tc.args)
+		text, isErr := callAction(t, app, context.Background(), tc.tool, tc.args)
 		m := decode(t, text)
 		if !isErr || m["error_code"] != "invalid_args" {
 			t.Errorf("invalid case %d (%s %v): got isErr=%v %s", i, tc.tool, tc.args, isErr, text)

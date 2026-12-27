@@ -26,7 +26,7 @@ async function viewer(hash = '#invitation', replies = {}, rtc) {
   const blobs = [], revoked = [], draws = [];
   for (const [, id] of read('assets/take.html').matchAll(/id="(\w+)"/g)) {
     el[id] = {
-      style: {}, classList: {toggle() {}, add() {}}, setAttribute(key, value) { this[key] = value; }, focus() {},
+      replaceChildren(...children) { this.children = children; }, style: {}, classList: {toggle() {}, add() {}}, setAttribute(key, value) { this[key] = value; }, focus() {},
       removeAttribute(k) { delete this[k]; }, setPointerCapture() {},
       getBoundingClientRect: () => ({left: 50, top: 0, right: 350, bottom: 600, width: 300, height: 600}),
       clientWidth: 400, clientHeight: 600, offsetWidth: 300, offsetHeight: 600,
@@ -53,11 +53,13 @@ async function viewer(hash = '#invitation', replies = {}, rtc) {
   }
   const fetch = async (path, opts) => {
     const op = path.split('/').pop();
-    calls.push({op, ...JSON.parse(opts.body)});
+    const payload = JSON.parse(opts.body);
+    if (op === 'tab') { payload.tabOp = payload.op; delete payload.op; }
+    calls.push({op, ...payload});
     if (op === 'stream') {
       const body = new ReadableStream({start(c) { controller = c; }});
       opts.signal.addEventListener('abort', () => controller.close());
-      push({...frame, seq:0});
+      push({...api.frame, seq:0});
       const headers = new Headers({'Content-Type':api.binary ? 'application/octet-stream' : 'application/x-ndjson'});
       return {ok:true, body, headers};
     }
@@ -83,11 +85,11 @@ async function viewer(hash = '#invitation', replies = {}, rtc) {
         if (this.src.endsWith('slow')) await rtc.decoding;
       } },
     performance:rtc || performance, atob, btoa, AbortController, TextDecoder,
-    setTimeout(fn, delay) { if (delay < 10000) timers.set(fn, delay); return fn; },
+    setTimeout(fn, delay) { timers.set(fn, delay); return fn; },
     clearTimeout(fn) { timers.delete(fn); },
   });
   await flush();
-  const tick = async (ms = Infinity) => {
+  const tick = async (ms = 9999) => {
     for (const [fn, delay] of [...timers]) {
       if (delay <= ms) { timers.delete(fn); fn(); }
     }
@@ -95,7 +97,7 @@ async function viewer(hash = '#invitation', replies = {}, rtc) {
   };
   const claim = async () => { await el.claim.onclick(); await flush(); };
   const tap = () => { el.stage.onpointerdown(event(100, 300)); el.stage.onpointerup(event(100, 300)); };
-  return {events, el, calls, api, tick, claim, tap, document, navigator, push, close: () => controller.close(),
+  return {events, el, calls, api, timers, tick, claim, tap, document, navigator, push, close: () => controller.close(),
     blobs, revoked, draws, bytes: chunk => controller.enqueue(chunk)};
 }
 
@@ -116,6 +118,7 @@ test('only status before explicit owner claim, no automatic claim on reconnect',
   assert.equal(el.draft.value, '');
   api.status = {state: 'disconnected'};
   await el.retry.onclick();
+  assert.match(el.notice.textContent, /Automatic return may still run/);
   assert.equal(el.claim.textContent, 'Reconnect');
   assert.deepEqual(calls.map(c => c.op), ['status', 'claim', 'stream', 'disconnect', 'status']);
 });
@@ -809,4 +812,636 @@ test('code and passkey sign-in need no remember choice', async () => {
   assert.deepEqual(calls.find(c => c.op === 'login-finish'), {
     op:'login-finish', flow:'f', credential:{id:'mock'},
   });
+});
+
+test('a managed tab has its own consent, controls and return warning', async () => {
+  const status = {state: 'pending', client: 'Pickle', target: 'browser', page: 'p2'};
+  const {el, calls, claim} = await viewer('#invitation', {status});
+  assert.match(el.privacy.textContent, /DroidPod Browser · p2/);
+  assert.equal(el.home.hidden, true);
+  assert.equal(el.recents.hidden, true);
+  await claim();
+  assert.match(el.check.textContent, /signed-in sites/);
+  assert.deepEqual(calls.find(c => c.op === 'claim'), {op: 'claim', request: 'invitation', target:'browser'});
+});
+
+const webFrame = {...frame, id:1, screenshot_id:'1', page:'p1', document:9, origin:'https://shop.example.org',
+  tabs_version:1, tab_count:2, version:0, seq:0};
+function browserViewer(extra = {}) {
+  return viewer('#web', {frame:webFrame, tabs:{tabs:[{label:'p1'}, {label:'p2'}], tabs_version:1, tab_count:2, offset:0}, status:{state:'pending', target:'browser', page:'p1',
+    origin:webFrame.origin, client:'Pickle'}, claim:{target:'browser', session:'web', client:'Pickle'}, ...extra});
+}
+
+test('browser consent, changing origin, tabs and explicit return of the selected page', async () => {
+  const {claim, el, calls, push, api} = await browserViewer();
+  assert.equal(el.site.textContent, webFrame.origin);
+  assert.match(el.privacy.textContent, /signed-in sites/);
+  assert.equal(el.client.textContent, 'Pickle');
+  assert.deepEqual(calls.map(c => c.op), ['status']);
+  await claim();
+  assert.equal(calls[1].origin, webFrame.origin);
+  assert.equal(el.browserBar.hidden, false);
+  assert.equal(el.origin.textContent, webFrame.origin);
+  assert.equal(el.giveBack.textContent, 'Return control to Pickle');
+  assert.ok(el.home.hidden && el.back.hidden && el.recents.hidden && el.release.hidden);
+  assert.equal(el.tabs.children.length, 2);
+  push({...webFrame, id:2, origin:'https://sign.example.org', document:10});
+  await flush();
+  assert.equal(el.origin.textContent, 'https://sign.example.org');
+  el.tabs.value = 'p2';
+  api.tab = {...webFrame, page:'p2', version:1};
+  await el.tabs.onchange();
+  assert.deepEqual(calls.findLast(c => c.op === 'tab'), {op:'tab', session:'web', tabOp:'select', page:'p2'});
+  push({...webFrame, id:3, page:'p2', version:1, document:11});
+  push({...webFrame, id:2, version:0});
+  await flush();
+  assert.equal(el.tabs.value, 'p2');
+  el.giveBack.onclick();
+  await el.return.onclick();
+  assert.deepEqual(calls.at(-1), {op:'release',session:'web',page:'p2'});
+  assert.equal(el.screen.hidden, true);
+});
+
+test('browser Korean composition commits once and never sends phone replacement text', async () => {
+  const {claim, el, calls, events} = await browserViewer();
+  await claim();
+  const d = el.draft;
+  d.oncompositionstart();
+  d.oncompositionupdate({data:'ㅎ'});
+  d.oncompositionupdate({data:'한'});
+  d.oninput({data:'한',isComposing:true});
+  d.oncompositionend({data:'한'});
+  d.oninput({data:'한'});
+  await flush();
+  d.oncompositionstart();
+  d.oncompositionupdate({data:'ㄱ'});
+  d.oncompositionend({data:''});
+  await flush();
+  d.oncompositionstart();
+  d.oncompositionupdate({data:'글'});
+  d.onblur();
+  await flush();
+  events.keydown({key:'Enter', preventDefault(){}});
+  await flush();
+  const inputs = calls.filter(c => c.op === 'input');
+  assert.deepEqual(inputs.map(m => m.kind), ['compose','compose','commit','compose','cancel_composing','compose','finish_composing','key']);
+  assert.equal(inputs[2].text, '한');
+  assert.equal(inputs.at(-1).key, 'enter');
+  assert.ok(inputs.every((m,i) => m.session === 'web' && m.page === 'p1' && m.document === 9 && m.seq === i+1 && !m.action));
+});
+
+test('browser zoom preserves viewport and maps touches, mouse and wheel to CSS pixels', async () => {
+  const {claim, el, calls} = await browserViewer();
+  await claim();
+  el.zoom.onclick();
+  assert.match(el.screen.style.transform, /scale\(2\)/);
+  el.screen.getBoundingClientRect = () => ({left:-100,top:-300,width:600,height:1200,right:500,bottom:900});
+  for (const pointerType of ['touch','mouse']) {
+    const e = {...event(200,300),pointerType};
+    el.stage.onpointerdown(e);
+    el.stage.onpointermove(e);
+    el.stage.onpointerup(e);
+    await flush();
+  }
+  el.stage.onwheel({...event(200,300),deltaX:0,deltaY:10,preventDefault(){}});
+  await flush();
+  const inputs = calls.filter(c => c.op === 'input');
+  assert.deepEqual(inputs.map(c => c.kind), ['touch','touch','touch','mouse','mouse','mouse','wheel']);
+  assert.equal(inputs.at(-1).dy, 15);
+  assert.ok(inputs.every(c => c.x === 450 && c.y === 900));
+  assert.ok(!calls.some(c => c.op === 'resize'));
+});
+
+test('browser disconnect discards queued input, reconnect is explicit and end never returns', async () => {
+  const {claim, el, events, api, calls, tap} = await browserViewer();
+  await claim();
+  let done;
+  api.input = new Promise(resolve => {done = resolve;});
+  tap();
+  events.offline();
+  done({ok:true});
+  await flush();
+  assert.equal(el.screen.hidden, true);
+  assert.equal(calls.filter(c => c.op === 'input').length, 1);
+  assert.equal(calls.at(-1).op, 'disconnect');
+  api.status.state = 'disconnected';
+  await el.retry.onclick();
+  assert.match(el.notice.textContent, /won’t regain access automatically/);
+  assert.equal(el.claim.textContent, 'Reconnect');
+  assert.equal(el.recover.hidden, false);
+  assert.equal(calls.filter(c => c.op === 'claim').length, 1);
+  api.claim.session = 'next';
+  await claim();
+  el.endTask.onclick();
+  assert.match(el.check.textContent,/close all tabs.*start new tasks/);
+  await el.return.onclick();
+  assert.deepEqual(calls.at(-1), {op:'end',session:'next'});
+  assert.ok(!calls.some(c => c.op === 'release'));
+});
+
+test('owner starts from the direct page and can end a lost hold without claiming', async () => {
+  const {el, calls, api} = await viewer('', {status:{state:'idle'}, browser:{request:'new'}});
+  assert.equal(el.chooseBrowser.hidden,false);
+  api.status = {state:'pending',target:'browser',page:'p1',origin:webFrame.origin,client:'Pickle'};
+  await el.chooseBrowser.onclick();
+  assert.deepEqual(calls.at(-1), {op:'status',request:'new'});
+  assert.equal(el.site.textContent,webFrame.origin);
+  api.status = {state:'disconnected',target:'browser',lost:true};
+  await el.retry.onclick();
+  assert.equal(el.claim.hidden,true);
+  el.recover.onclick();
+  await el.return.onclick();
+  assert.deepEqual(calls.at(-1), {op:'end',request:'new'});
+  assert.ok(!calls.some(c => c.op === 'claim'));
+});
+
+test('browser drops superseded frames and stops queued input on stale_input', async () => {
+  const {claim, push, api, el, calls, tap} = await browserViewer({binary:true});
+  await claim();
+  let complete;
+  api.decoding = new Promise(r => { complete = r; });
+  push({...webFrame, id:2, origin:'https://old.example.org'});
+  await flush();
+  push({...webFrame,id:3,origin:'https://middle.example.org'});
+  push({...webFrame,id:4,origin:'https://new.example.org'});
+  await flush();
+  complete();
+  await flush();
+  assert.equal(el.origin.textContent,'https://new.example.org');
+  api.input = {error:'stale_input'};
+  tap();
+  await flush();
+  assert.equal(calls.filter(c => c.op === 'input').length,1);
+  assert.equal(el.warning.textContent, JSON.parse(strings).take_browser_stale_input);
+  assert.equal(el.viewer.hidden,false);
+});
+
+test('200 wheel events at 60 Hz coalesce while the first ack is delayed', async () => {
+  let ack;
+  const {claim, el, calls} = await browserViewer({input:new Promise(r => { ack = r; })});
+  await claim();
+  for (let i = 0; i < 200; i++) {
+    el.stage.onwheel({...event(100+i, 200+i, i*1000/60), deltaX:-1, deltaY:2, preventDefault(){}});
+    await flush();
+  }
+  assert.equal(calls.filter(c => c.op === 'input').length, 1);
+  ack({ok:true});
+  await flush();
+  assert.deepEqual(calls.filter(c => c.op === 'input').map(c => [c.kind,c.seq,c.dx,c.dy,c.x,c.y]), [
+    ['wheel',1,-3,6,150,600], ['wheel',2,-597,1194,747,1197],
+  ]);
+  assert.ok(!calls.some(c => c.op === 'disconnect'));
+  assert.equal(el.viewer.hidden, false);
+});
+
+const edits = calls => calls.filter(c => c.op === 'input').map(c => [c.kind, c.text ?? c.key]);
+
+test('standard Korean composition commits each syllable once even with a trailing input', async () => {
+  const {claim, el:{draft}, calls} = await browserViewer();
+  await claim();
+  for (const updates of [['ㅎ','하','한'],['ㄱ','그','글']]) {
+    draft.oncompositionstart();
+    for (const data of updates) {
+      draft.value = data;
+      draft.oncompositionupdate({data});
+      draft.oninput({data,isComposing:true});
+      await flush();
+    }
+    draft.oncompositionend({data:updates.at(-1)});
+    draft.oninput({data:updates.at(-1)});
+    await flush();
+  }
+  assert.deepEqual(edits(calls), [
+    ['compose','ㅎ'],['compose','하'],['compose','한'],['commit','한'],
+    ['compose','ㄱ'],['compose','그'],['compose','글'],['commit','글'],
+  ]);
+  assert.equal(draft.value, '');
+});
+
+test('WebKit Korean input without composition events replaces only the unfinished syllable', async () => {
+  const {claim, el:{draft}, calls} = await browserViewer();
+  await claim();
+  for (const value of ['ㅎ','하','한','한글','한글 ']) {
+    draft.value = value;
+    draft.oninput({data:value.at(-1),inputType:'insertText'});
+    assert.equal(draft.value, value.endsWith(' ') ? '' : value);
+    await flush();
+  }
+  assert.deepEqual(edits(calls), [
+    ['compose','ㅎ'],['compose','하'],['compose','한'],['commit','한'],['compose','글'],['commit','글 '],
+  ]);
+  assert.equal(edits(calls).filter(([k]) => k === 'commit').map(([,s]) => s).join(''), '한글 ');
+});
+
+test('WebKit Korean preedit ends on blur, Enter and deletion', async () => {
+  const {claim, el:{draft}, events, calls} = await browserViewer();
+  await claim();
+  for (const boundary of ['blur','enter','delete']) {
+    draft.value = '한';
+    draft.oninput({data:null});
+    if (boundary === 'blur') draft.onblur();
+    if (boundary === 'enter') events.keydown({key:'Enter',target:draft,preventDefault(){}});
+    if (boundary === 'delete') {
+      draft.value = '';
+      draft.oninput({inputType:'deleteContentBackward'});
+    }
+    assert.equal(draft.value, '');
+    await flush();
+  }
+  assert.deepEqual(edits(calls), [
+    ['compose','한'],['commit','한'],['compose','한'],['commit','한'],['key','enter'],
+    ['compose','한'],['cancel_composing',undefined],
+  ]);
+});
+
+test('confirmation and toolbar wrap the full origin including the rightmost domain at 390px', async () => {
+  const origin = 'https://accounts.google.com.signin.v3.identifier.session-check.example.net';
+  const {claim, el} = await browserViewer({status:{state:'pending',target:'browser',page:'p1',origin},
+    frame:{...webFrame,origin}});
+  el.gate.clientWidth = el.browserBar.clientWidth = 390;
+  assert.equal(el.site.textContent, origin);
+  await claim();
+  assert.equal(el.origin.textContent, origin);
+  const rules = read('assets/take.css').match(/#site,\s*#origin\s*\{([^}]+)\}/)[1];
+  assert.match(rules, /overflow-wrap:\s*anywhere/);
+  assert.match(rules, /word-break:\s*break-word/);
+  assert.match(rules, /white-space:\s*normal/);
+  assert.doesNotMatch(rules, /overflow(-x)?:|ellipsis|nowrap|line-clamp|max-height/);
+});
+
+test('history changes preserve queued edits and composition but changing tabs discards them', async () => {
+  for (const page of ['p1','p2']) {
+    let ack;
+    const {claim, el:{draft}, calls, push} = await browserViewer({input:new Promise(r => { ack = r; })});
+    await claim();
+    draft.oncompositionstart();
+    draft.oncompositionupdate({data:'ㅎ'});
+    draft.oncompositionupdate({data:'하'});
+    draft.value = '하';
+    push({...webFrame,id:2,page,document:10});
+    await flush();
+    assert.equal(draft.value, page === 'p1' ? '하' : '');
+    draft.oncompositionupdate({data:'한'});
+    draft.oncompositionend({data:'한'});
+    ack({ok:true});
+    await flush();
+    const inputs = calls.filter(c => c.op === 'input').map(c => [c.kind,c.text,c.document]);
+    assert.deepEqual(inputs, page === 'p1' ? [
+      ['compose','ㅎ',9],['compose','하',9],['compose','한',10],['commit','한',10],
+    ] : [['compose','ㅎ',9]]);
+  }
+});
+
+test('stale_input clears a WebKit draft without committing it into a new field', async () => {
+  const {claim, el:{draft}, calls} = await browserViewer({input:{error:'stale_input'}});
+  await claim();
+  draft.value = '한';
+  draft.oninput({data:'한'});
+  await flush();
+  draft.onblur();
+  assert.equal(draft.value, '');
+  assert.deepEqual(edits(calls), [['compose','한']]);
+});
+
+test('busy on New Tab keeps the viewer on the current tab, before or after dispatch', async () => {
+  for (const version of [0, 1]) {
+    const {claim, el, calls, push, tap} = await browserViewer({tab:{error:'busy', version}});
+    await claim();
+    el.address.value = 'https://example.org';
+    await el.openTab.onsubmit({preventDefault(){}});
+    assert.equal(el.viewer.hidden, false);
+    assert.equal(el.warning.hidden, false);
+    assert.equal(el.warning.textContent, JSON.parse(strings).take_input_failed);
+    assert.equal(el.reload.disabled, false);
+    push({...webFrame, id:2, version});
+    await flush();
+    assert.equal(el.screen.hidden, false);
+    tap();
+    await flush();
+    assert.equal(calls.filter(c => c.op === 'input' && c.page === 'p1').length, 2);
+    assert.equal(calls.filter(c => c.op === 'tab').length, 1);
+    assert.ok(!calls.some(c => c.op === 'disconnect'));
+  }
+});
+
+test('idle frames announce a failed wake only once until the warning changes', async () => {
+  const {claim, el, push} = await browserViewer();
+  await claim();
+  const writes = [];
+  Object.defineProperty(el.warning, 'textContent', {
+    get() { return writes.at(-1) || ''; },
+    set(value) { writes.push(value); },
+  });
+  const idle = {unchanged:true, seq:0, version:0, page:'p1', wake_failed:true};
+  push(idle);
+  push(idle);
+  await flush();
+  assert.deepEqual(writes, [JSON.parse(strings).take_browser_navigation_failed]);
+  push({...webFrame, id:2});
+  await flush();
+  assert.equal(el.warning.hidden, true);
+  assert.equal(writes.at(-1), '');
+});
+
+test('tab navigation can outlast 20s and reports load errors without dropping the viewer', async () => {
+  for (const error of ['navigation_failed','navigation_timeout']) {
+    let finish;
+    const {claim, el, calls, push, timers, tick, tap} = await browserViewer({tab:new Promise(r => { finish = r; })});
+    await claim();
+    el.address.value = 'https://slow.example.org';
+    const changing = error === 'navigation_failed' ? el.openTab.onsubmit({preventDefault(){}}) : el.reload.onclick();
+    await tick(25000);
+    assert.equal(el.viewer.hidden, false);
+    assert.equal(timers.size, 2); // Both the request and frame watchdog must still be pending.
+    finish({error});
+    await changing;
+    push({...webFrame,id:2,version:1,document:10});
+    await flush();
+    assert.equal(el.warning.hidden, false);
+    assert.match(el.warning.textContent, /page didn.t load/);
+    assert.equal(el.reload.disabled, false);
+    assert.equal(el.screen.hidden, false);
+    tap();
+    await flush();
+    assert.equal(el.warning.hidden, true);
+    assert.equal(calls.filter(c => c.op === 'input').length, 2);
+    assert.ok(!calls.some(c => c.op === 'disconnect'));
+  }
+});
+
+test('resize, viewport movement and zoom cancel a held browser press exactly once', async () => {
+  const view = {};
+  const viewport = {scale:1, addEventListener(k,fn) { view[k] = fn; }};
+  const {claim, el, events, calls} = await browserViewer({viewport});
+  await claim();
+  const wheelZoom = () => el.stage.onwheel({ctrlKey:true, deltaY:-20, preventDefault(){}});
+  for (const pointerType of ['mouse','touch']) {
+    for (const change of [events.resize,view.resize,view.scroll,el.zoom.onclick,wheelZoom]) {
+      const e = {...event(100,300),pointerType};
+      const start = calls.length;
+      el.stage.onpointerdown(e);
+      el.stage.onpointermove({...e,clientX:150});
+      change();
+      el.stage.onpointerup(e);
+      el.stage.onlostpointercapture(e);
+      await flush();
+      assert.deepEqual(calls.slice(start).map(c => [c.kind,c.phase,c.x]), [
+        [pointerType,'down',150],[pointerType,'move',300],[pointerType,'cancel',300],
+      ]);
+    }
+  }
+});
+
+test('transient owner status failure leaves reconnect available and refreshes consent first', async () => {
+  const {api,claim,el,calls} = await browserViewer({status:{state:'disconnected',target:'browser',retry:true}});
+  assert.equal(el.claim.hidden,false);
+  assert.equal(el.recover.hidden,false);
+  assert.match(el.notice.textContent,/reach the phone/);
+  api.status = {state:'disconnected',target:'browser',page:'p1',origin:webFrame.origin};
+  await claim();
+  assert.deepEqual(calls.map(c => c.op),['status','status']);
+  assert.equal(el.site.textContent,webFrame.origin);
+  await claim();
+  assert.equal(calls.find(c => c.op === 'claim').origin, webFrame.origin);
+  assert.equal(el.viewer.hidden,false);
+});
+
+test('a retained tab selected on begin needs explicit origin confirmation before streaming', async () => {
+  const {api,claim,el,calls} = await browserViewer({status:{state:'pending',target:'browser',page:'p1'},
+    claim:{error:'confirm_origin'}});
+  api.status = {state:'disconnected',target:'browser',page:'p1',origin:webFrame.origin};
+  await claim();
+  assert.deepEqual(calls.map(c => c.op),['status','claim','status']);
+  assert.equal(el.site.textContent,webFrame.origin);
+  assert.equal(el.viewer.hidden,true);
+  api.claim = {target:'browser',session:'second'};
+  await claim();
+  assert.equal(calls.findLast(c => c.op === 'claim').origin,webFrame.origin);
+  assert.deepEqual(calls.slice(-2).map(c => c.op), ['stream','tabs']);
+});
+
+test('a document change keeps queued wheels separate and a held pointer bound to its original frame', async () => {
+  let ack;
+  const {claim, el, calls, push, events} = await browserViewer({input:new Promise(r => { ack = r; })});
+  await claim();
+  const wheel = () => el.stage.onwheel({...event(100,300),deltaX:1,deltaY:2,preventDefault(){}});
+  el.stage.onpointerdown({...event(100,300),pointerType:'touch'});
+  wheel();
+  push({...webFrame,id:2,document:10});
+  await flush();
+  wheel();
+  events.resize();
+  ack({ok:true});
+  await flush();
+  assert.deepEqual(calls.filter(c => c.op === 'input').map(c => [c.phase || c.kind,c.document]), [
+    ['down',9],['wheel',9],['wheel',10],['cancel',9],
+  ]);
+});
+
+test('a stale browser confirmation asks the owner to check the site again', async () => {
+  const {claim, el, calls} = await browserViewer({claim: {error: 'stale_input'}});
+  await claim();
+  assert.equal(el.notice.textContent, JSON.parse(strings).take_browser_stale_input);
+  assert.deepEqual(calls.map(c => c.op), ['status', 'claim']);
+});
+
+test('missing tabs and a changed origin have specific recovery messages', async () => {
+  for (const [error, label] of [['page_not_found','take_browser_missing'], ['page_changed','take_browser_stale']]) {
+    const {claim, el} = await browserViewer({claim:{error}});
+    await claim();
+    assert.equal(el.notice.textContent, JSON.parse(strings)[label]);
+  }
+});
+
+test('a held key with a delayed ack leaves the viewer usable and sequences contiguous', async () => {
+  let ack;
+  const {claim, el, calls, events} = await browserViewer({input:new Promise(r => { ack = r; })});
+  await claim();
+  for (let i = 0; i < 450; i++) {
+    events.keydown({key:'ArrowDown', repeat:i > 0, preventDefault(){}});
+  }
+  events.keydown({key:'Backspace', repeat:false, preventDefault(){}});
+  for (let i = 0; i < 200; i++) events.keydown({key:'Backspace', repeat:true, preventDefault(){}});
+  events.keydown({key:'Enter', preventDefault(){}});
+  ack({ok:true});
+  await flush();
+  const inputs = calls.filter(c => c.op === 'input');
+  assert.ok(inputs.length < 10);
+  assert.equal(inputs.filter(c => c.key === 'backspace').length, 1);
+  assert.equal(inputs.at(-1).key,'enter');
+  assert.deepEqual(inputs.map(c => c.seq), inputs.map((_,i) => i+1));
+  assert.equal(el.viewer.hidden,false);
+  assert.ok(!calls.some(c => c.op === 'disconnect'));
+});
+
+test('eight separate arrow presses survive a slow acknowledgement', async () => {
+  let ack;
+  const {claim, el, calls, events} = await browserViewer({input:new Promise(r => { ack = r; })});
+  await claim();
+  for (let i = 0; i < 8; i++) events.keydown({key:'ArrowLeft', repeat:false, preventDefault(){}});
+  ack({ok:true});
+  await flush();
+  const inputs = calls.filter(c => c.op === 'input');
+  assert.deepEqual(inputs.map(c => c.key), Array(8).fill('left'));
+  assert.deepEqual(inputs.map(c => c.seq), [1,2,3,4,5,6,7,8]);
+  assert.equal(el.viewer.hidden,false);
+  assert.ok(!calls.some(c => c.op === 'disconnect'));
+});
+
+test('a full key queue warns without disconnecting and still drains in order', async () => {
+  let ack;
+  const {claim, el, calls, events} = await browserViewer({input:new Promise(r => { ack = r; })});
+  await claim();
+  for (let i = 0; i < 122; i++) events.keydown({key:'ArrowLeft', repeat:false, preventDefault(){}});
+  assert.equal(el.warning.textContent, JSON.parse(strings).take_input_failed);
+  ack({ok:true});
+  await flush();
+  const inputs = calls.filter(c => c.op === 'input');
+  assert.equal(inputs.length, 121); // One in flight and 120 waiting.
+  assert.deepEqual(inputs.map(c => c.seq), inputs.map((_,i) => i+1));
+  assert.equal(el.viewer.hidden,false);
+  assert.ok(!calls.some(c => c.op === 'disconnect'));
+});
+
+test('browser backpressure drops a refused key without replaying or losing the viewer', async () => {
+  for (const seq of [0,1]) {
+    const {claim, el, calls, events, api} = await browserViewer({input:{error:'busy',seq}});
+    await claim();
+    events.keydown({key:'ArrowDown', preventDefault(){}});
+    await flush();
+    api.input = {ok:true};
+    events.keydown({key:'Enter', preventDefault(){}});
+    await flush();
+    assert.equal(el.viewer.hidden,false);
+    assert.deepEqual(calls.filter(c => c.op === 'input').map(c => [c.key,c.seq]), [['down',1],['enter',seq+1]]);
+  }
+});
+
+test('tab controls show titles and limits, close the selection and normalize hosts', async () => {
+  const {claim, el, calls, api, push} = await browserViewer();
+  await claim();
+  api.tabs = {tabs_version:2, tab_count:3, offset:0, tabs:[{label:'p1',title:'  Example  '},{label:'p2'},{label:'p3'}]};
+  push({...webFrame,id:2,tabs_version:2,tab_count:3});
+  await flush();
+  assert.equal(el.tabs.children[0].textContent,'p1 · Example');
+  assert.equal(el.newTab.disabled, false);
+  api.tabs = {tabs_version:3, tab_count:500, offset:0, tabs:Array.from({length:200}, (_,i) => ({label:'p'+(i+1)}))};
+  push({...webFrame,id:3,tabs_version:3,tab_count:500});
+  await flush();
+  assert.equal(el.tabs.children.length,200);
+  assert.equal(el.tabRange.children.length,3);
+  assert.equal(el.newTab.disabled,false);
+  api.tabs = {...api.tabs,tabs_version:4,tab_count:10000};
+  push({...webFrame,id:4,tabs_version:4,tab_count:10000});
+  await flush();
+  assert.ok(el.newTab.disabled);
+  assert.match(el.newTab.title,/Close one/);
+  api.tab = {...webFrame, version:1, tabs_version:4,tab_count:10000};
+  await el.closeTab.onclick();
+  assert.equal(calls.at(-1).tabOp,'close');
+  el.address.value=' example.org ';
+  await el.openTab.onsubmit({preventDefault(){}});
+  assert.equal(calls.at(-1).url,'https://example.org');
+});
+
+test('sign out clears the owner view', async () => {
+  const {el,calls} = await viewer();
+  await el.signout.onclick();
+  assert.equal(calls.at(-1).op,'signout');
+  assert.equal(el.login.hidden,false);
+  assert.equal(el.ready.hidden,true);
+});
+
+test('binary browser records remain independent of owner tab titles and paged inventory', async () => {
+  for (const count of [6, 200, 10000]) {
+    const rows = Array.from({length:count}, (_,i) => ({
+      label:'p'+(i+1), opener:'p1', title:count === 6 ? '<'.repeat(512) : '한'.repeat(32),
+    }));
+    const header = {...webFrame, tab_count:count};
+    const {claim, push, api, calls, el, draws} = await browserViewer({
+      binary:true, frame:header, tabs:{tabs_version:1, tab_count:count, offset:0, tabs:rows.slice(0,200)},
+    });
+    await claim();
+    assert.equal(el.tabs.children.length,Math.min(count,200));
+    assert.equal(el.tabs.children[0].textContent,'p1 · '+rows[0].title.slice(0,32));
+    assert.equal(el.tabRange.hidden,count <= 200);
+    if (count === 10000) {
+      assert.equal(el.tabRange.children.length,50);
+      el.tabRange.value = '9800';
+      api.tabs = {...api.tabs,offset:9800,tabs:rows.slice(9800)};
+      await el.tabRange.onchange();
+      assert.equal(calls.at(-1).offset,9800);
+      assert.equal(el.tabs.children.at(-1).value,'p10000');
+      assert.equal(el.tabs.children[0].value,'p1');
+    }
+    push({unchanged:true, seq:0, page:'p1', tabs_version:1, tab_count:count});
+    push({...header,id:2,screenshot_id:'2'});
+    await flush();
+    assert.equal(draws.length,4); // Two JPEGs, each drawn to the buffer and then the screen.
+    assert.equal(calls.filter(c => c.op === 'tabs').length,count === 10000 ? 2 : 1);
+    assert.equal(el.viewer.hidden,false);
+  }
+});
+
+test('a failed wake after closing a tab leaves owner controls live without permitting pixel input', async () => {
+  const {claim, el, api, calls, push, tap} = await browserViewer({binary:true});
+  await claim();
+  api.tab = {version:1,page:'p2',tabs_version:2,tab_count:1};
+  api.tabs = {tabs_version:2,tab_count:1,offset:0,tabs:[{label:'p2'}]};
+  await el.closeTab.onclick();
+  push({unchanged:true,seq:0,version:1,page:'p2',wake_failed:true,tabs_version:2,tab_count:1});
+  await flush();
+  assert.equal(el.tabs.value,'p2');
+  for (const control of [el.giveBack, el.closeTab, el.tabs, el.reload]) assert.equal(control.disabled,false);
+  assert.equal(el.screen.hidden,true);
+  assert.equal(el.warning.hidden,false);
+  tap();
+  assert.ok(!calls.some(c => c.op === 'input'));
+  await el.reload.onclick();
+  assert.ok(calls.some(c => c.tabOp === 'reload' && c.page === 'p2'));
+  el.giveBack.onclick();
+  await el.return.onclick();
+  assert.deepEqual(calls.at(-1), {op:'release',session:'web',page:'p2'});
+});
+
+test('a sleeping claim can switch tabs before any image and ignores late inventory reads', async () => {
+  let finish;
+  const {claim,el,api,calls} = await browserViewer({
+    binary:true, frame:{unchanged:true, page:'p1', tabs_version:1, tab_count:2},
+    tabs:new Promise(r => { finish = r; }),
+  });
+  await claim();
+  assert.equal(el.giveBack.disabled,false);
+  assert.equal(el.tabs.disabled,false);
+  api.tab = {page:'p2',version:1,tabs_version:2,tab_count:2};
+  api.tabs = {tabs_version:2,tab_count:2,offset:0,tabs:[{label:'p1'},{label:'p2'}]};
+  el.tabs.value = 'p2';
+  await el.tabs.onchange();
+  finish({tabs_version:1,tab_count:1,offset:0,tabs:[{label:'p1'}]});
+  await flush();
+  assert.equal(el.tabs.value,'p2');
+  assert.equal(el.tabs.children.length,2);
+  assert.ok(!calls.some(c => c.op === 'disconnect'));
+});
+
+test('a site closing the selected tab cannot lose the next JPEG during a slow decode', async () => {
+  const {claim, api, push, el, calls, tap} = await browserViewer({binary:true});
+  await claim();
+  let finish;
+  api.decoding = new Promise(r => { finish = r; });
+  api.tabs = {tabs_version:2,tab_count:1,offset:0,tabs:[{label:'p2'}]};
+  push({...webFrame,id:2,screenshot_id:'2',page:'p2',document:10,tabs_version:2,tab_count:1});
+  await flush();
+  tap();
+  assert.equal(el.screen.hidden,true);
+  assert.ok(!calls.some(c => c.op === 'input'));
+  push({unchanged:true,seq:0,page:'p2',tabs_version:2,tab_count:1});
+  await flush();
+  finish();
+  await flush();
+  assert.equal(el.screen.hidden,false);
+  assert.equal(el.tabs.value,'p2');
+  tap();
+  await flush();
+  assert.ok(calls.some(c => c.op === 'input' && c.page === 'p2' && c.document === 10));
 });

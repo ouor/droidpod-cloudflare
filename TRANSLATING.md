@@ -8,7 +8,7 @@ Thank you for helping translate DroidPod! User-facing text lives in three places
 
 ## What stays English
 
-- **Protocol & diagnostics:** MCP tool descriptions, JSON-RPC error codes, `phone_status` issues, and internal logs stay English so MCP clients and bug reports remain consistent across locales.
+- **Protocol & diagnostics:** MCP tool descriptions, JSON-RPC error codes, `status` issues, and internal logs stay English so MCP clients and bug reports remain consistent across locales.
 - **Repository documentation:** [`README.md`](README.md), `docs/*.md`, and [`SKILL.md`](SKILL.md) stay English as a single source of truth so setup steps, security warnings, and agent instructions do not drift across translations.
 
 ## Adding a new language
@@ -41,7 +41,7 @@ You can translate one surface or all three in the same PR.
    - To preview website translations locally over HTTP (required because `fetch('i18n/...')` does not run over `file://`), run `python3 -m http.server 8000 -d docs` and open `http://localhost:8000/?lang=<lang>`.
 
 4. **Keep protocol terms untranslated**
-   - Keep product and protocol names such as `DroidPod`, `Tailscale`, `Funnel`, `MagicDNS`, `Tailnet`, `MCP`, `OAuth 2.0`, `PKCE S256`, `HMAC-SHA256`, `Let's Encrypt`, and prompt identifiers (`RFC 8628`, `urn:ietf:params:oauth:grant-type:device_code`, `phone:read`, `phone_status`) intact.
+   - Keep product and protocol names such as `DroidPod`, `Tailscale`, `Funnel`, `MagicDNS`, `Tailnet`, `MCP`, `OAuth 2.0`, `PKCE S256`, `HMAC-SHA256`, `Let's Encrypt`, and prompt identifiers (`RFC 8628`, `urn:ietf:params:oauth:grant-type:device_code`, `droidpod`, `status`) intact.
 
 ## Validating your translation
 

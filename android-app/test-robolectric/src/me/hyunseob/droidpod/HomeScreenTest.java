@@ -41,6 +41,17 @@ public class HomeScreenTest {
     }
 
     @Test
+    public void openBrowserFromHome() {
+        live();
+        Transcript log = new Transcript();
+        Screen screen = Screen.launch(log);
+        screen.tap("Open browser");
+        assertTrue(log.text(), log.text().contains("opens: .BrowserActivity"));
+        Prefs.setBrowserEnabled(TestApp.app(), false);
+        assertFalse(screen.refresh().canTap("Open browser"));
+    }
+
+    @Test
     public void connectionStates() {
         Transcript log = new Transcript();
         Screen s = Screen.launch(log);
@@ -64,7 +75,7 @@ public class HomeScreenTest {
             e.lastStatus = "Serving MCP over Tailscale Funnel.";
         }).show("live, checking clients");
         s.state("no clients", e -> e.clientCount = 0).show("live, nobody paired");
-        s.state("no client, but a browser is signed in to the script approval pages",
+        s.state("no client, but a browser is signed in to Take Control",
                 e -> e.ownerSessionCount = 1).show("Revoke All is offered for the owner browser");
         s.state("the browser signed out", e -> e.ownerSessionCount = 0).show("nothing left to revoke");
         s.state("one client, only its name known", e -> {

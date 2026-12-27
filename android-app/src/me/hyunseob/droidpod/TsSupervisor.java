@@ -92,6 +92,7 @@ final class TsSupervisor {
                     env.put("TS_STATE_DIR", stateDir.getAbsolutePath());
                     env.put("LOCAL_RPC_URL", "http://127.0.0.1:" + BridgeService.LOCAL_RPC_PORT + "/rpc");
                     env.put("LOCAL_SECRET", BridgeService.localSecret);
+                    env.put("DROIDPOD_AUTH_GEN", Long.toString(BrowserRpc.nextGeneration(svc)));
                     env.put("LOCAL_CONTROL_ADDR", "127.0.0.1:" + BridgeService.LOCAL_CONTROL_PORT);
                     env.put("TS_MODE", mode);
                     CloudflareTunnel.putEnv(svc, env);
@@ -100,6 +101,8 @@ final class TsSupervisor {
                     env.put("DROIDPOD_PAUSE_EPOCH", Long.toString(pause.epoch));
                     if (pause.pausedAtArrival) env.put("DROIDPOD_PAUSED", "1");
                     else env.remove("DROIDPOD_PAUSED");
+                    if (TakeControl.browserHeld(svc)) env.put("DROIDPOD_BROWSER_HELD", "1");
+                    else env.remove("DROIDPOD_BROWSER_HELD");
                     if (TakeControl.blocked(svc)) env.put("DROIDPOD_TAKE_BLOCKED", "1");
                     else env.remove("DROIDPOD_TAKE_BLOCKED");
                     env.put("HOME", svc.getFilesDir().getAbsolutePath());
@@ -159,10 +162,10 @@ final class TsSupervisor {
                             // so only tagged lines can change any state.
                             if (line.startsWith(EVENT_PREFIX)) {
                                 String event = line.substring(EVENT_PREFIX.length());
-                                Log.i(TAG, "[tsfunnel] " + event);
+                                Log.i(TAG, "[tsfunnel] " + SafeUrls.forLog(event));
                                 svc.handleTsEvent(event);
                             } else {
-                                Log.i(TAG, "[tsfunnel] " + line);
+                                Log.i(TAG, "[tsfunnel] " + SafeUrls.forLog(line));
                             }
                         }
                     }

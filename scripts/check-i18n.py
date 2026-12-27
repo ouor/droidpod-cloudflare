@@ -33,7 +33,7 @@ JAVA_TOKEN_RE = re.compile(r"(?:(\d+)\$)?([sd])")
 # Go strings in this project only use plain %s or %d (and %% for literal percent).
 GO_TOKEN_RE = re.compile(r"([sd])")
 # Keys whose single %s is replaced literally by consentIntroHTML (must stay %s).
-GO_LITERAL_REPLACE_KEYS = {"consent_intro_full", "consent_intro_read"}
+GO_LITERAL_REPLACE_KEYS = {"consent_intro_full", "consent_intro_read", "consent_intro_browser", "take_browser_privacy"}
 # Web strings use named {placeholder} tokens and must never contain HTML tags.
 WEB_LANG_CODE_RE = re.compile(r"^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$")
 WEB_TOKEN_RE = re.compile(r"\{([a-zA-Z0-9_]+)\}")

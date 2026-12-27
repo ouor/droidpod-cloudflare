@@ -50,7 +50,7 @@ final class OperationLog {
     OperationLog(final int max) {
         entries = new LinkedHashMap<String, Entry>() {
             @Override
-            protected boolean removeEldestEntry(Map.Entry<String, Entry> eldest) {
+            protected boolean removeEldestEntry(Map.Entry<String, OperationLog.Entry> eldest) {
                 return size() > max;
             }
         };
