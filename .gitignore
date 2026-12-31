@@ -25,3 +25,6 @@ tsfunnel/tsfunnel
 
 signing/release.p12
 signing/keystore.properties
+
+# This fork runs no GitHub Actions
+/.github/workflows/

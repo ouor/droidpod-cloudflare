@@ -6,6 +6,7 @@
 * lists upstream texts that still name Tailscale, to look over after a merge
 """
 import re
+import subprocess
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -39,6 +40,8 @@ for name in ("AndroidManifest.xml", "engine-manifest.xml"):
 for name, text in HOOKS:
     if (ROOT / name).read_text(encoding="utf-8").count(text) != 1:
         errors.append(f"{name}: the hook `{text.split(chr(10))[0]}` is missing or doubled")
+if subprocess.run(["git", "ls-files", ".github/workflows"], cwd=ROOT, capture_output=True, text=True).stdout:
+    errors.append(".github/workflows is tracked: this fork runs no GitHub Actions")
 
 upstream = strings(APP / "res/values/strings.xml")
 replaced = strings(APP / "cloudflare/overrides/values/strings.xml")

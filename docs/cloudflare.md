@@ -95,8 +95,9 @@ These are the only places where it touches upstream's files:
 | `BridgeService.java` | `PACKAGE = CloudflareTunnel.appId()` |
 | `MainActivity.java` | `CloudflareUi.install` on the Network card, `CloudflareUi.adjust` around `MainUi.of` |
 | `build.gradle` | the last line applies `cloudflare/cloudflare.gradle` |
-| `.gitignore` | the key and its password in `signing/` |
-| `README.md`, `AGENTS.md`, `ci.yml` | a pointer to this page, and one step |
+| `.gitignore` | the key and its password in `signing/`, and `.github/workflows/` |
+| `README.md`, `AGENTS.md` | a pointer to this page |
+| `.github/workflows/` | removed: this fork runs no GitHub Actions |
 
 For the unit tests `cloudflare.gradle` leaves the replacements and the package name out. Upstream's screen tests thus see upstream's texts and
 Network card, and their recordings in `golden/` stay as upstream made them. The tunnel's own card

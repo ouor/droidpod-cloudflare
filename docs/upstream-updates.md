@@ -32,7 +32,8 @@ belongs in each file.
 | `tsfunnel/go.mod`, `go.sum` | Take upstream's, then run the commands below |
 | `android-app/build.gradle` | Take upstream's, then add the last line, which applies `cloudflare/cloudflare.gradle` |
 | `contract/events.txt` | Keep the lines of both sides |
-| `README.md`, `AGENTS.md`, `ci.yml` | Take upstream's, then add the fork's paragraph or step |
+| `README.md`, `AGENTS.md` | Take upstream's, then add the fork's paragraph |
+| `.github/workflows/*` | Always remove them, also new ones: `git rm -r -f --ignore-unmatch .github/workflows` |
 | `test-robolectric/golden/*` | Always upstream's. The fork does not change them |
 
 ```bash
@@ -120,13 +121,18 @@ uninstall the app, which deletes all of that. Find out why the signature or the 
 
 ## 6. Commit and push
 
+This fork runs no GitHub Actions, so nothing that starts them may be pushed. The first command must print
+nothing, and `check-cloudflare.py` fails if it would:
+
 ```bash
+git ls-files .github/workflows
 git commit
 git push origin update/vNEW
 ```
 
 > [!WARNING]
-> Do not push upstream's tags (`git push --tags`). A `v*` tag starts `release.yml` in this repository.
+> Do not push upstream's tags (`git push --tags`). They point to commits that still have
+> upstream's workflows, and a `v*` tag starts `release.yml`.
 
 If the update taught you something, add it to this page.
 
