@@ -21,6 +21,8 @@
     <string name="status_serving_funnel">正在通过 Cloudflare Tunnel 提供 MCP 服务。</string>
     <string name="status_ts_reconnecting">Cloudflare Tunnel 连接已中断，正在重连…</string>
     <string name="diag_check">检测公开地址</string>
+    <string name="diag_note">检测会从本机通过 Cloudflare 的每个公网地址访问自己的 HTTPS 服务，无法确认其他网络能否访问或 MCP 能否通过认证。TLS 统计包含自检。点击复制只会将下方报告放入剪贴板，不会自动发送。</string>
+    <string name="diag_partial">部分故障 · 本机可通过部分 Cloudflare 地址响应，其余地址失败</string>
     <string name="diag_ts_error">隧道错误</string>
     <string name="diag_joined">已获取公开地址</string>
     <string name="diag_ts_offline">隧道离线</string>

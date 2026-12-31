@@ -71,6 +71,14 @@ type leaseConflict struct {
 	RetryAfterMs int64
 }
 
+func (c *leaseConflict) addDetails(m map[string]any) {
+	m["busy_by"] = c.OwnerName
+	m["retry_after_ms"] = c.RetryAfterMs
+	if c.InFlight {
+		m["in_flight"] = true
+	}
+}
+
 type leaseSnapshot struct {
 	Owner       string `json:"owner"`
 	Mine        *bool  `json:"mine,omitempty"`

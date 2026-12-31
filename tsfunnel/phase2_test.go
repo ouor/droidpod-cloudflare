@@ -21,6 +21,15 @@ func checkedRun(t *testing.T, a *App, c rpcCaller, target, task, code string) ma
 	return out
 }
 
+func TestCheckedRawTap(t *testing.T) {
+	app, bridge := newScriptApp(t, nil)
+	out := checkedRun(t, app, fullCaller, "phone", "", `phone.click("Open", {raw:false})
+		return phone.click({x:90, y:130, raw:true, long_click:false, double_click:false})`)
+	if out["ok"] != true || bridge.count("click") != 2 || bridge.params[1]["raw"] != true {
+		t.Fatalf("out=%v calls=%v", out, bridge.params)
+	}
+}
+
 func TestV1CatalogAndPreflight(t *testing.T) {
 	a, b := newScriptApp(t, nil)
 	resp := a.handleRPC(t.Context(), map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/list"})

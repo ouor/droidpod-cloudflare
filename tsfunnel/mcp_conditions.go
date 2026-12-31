@@ -173,6 +173,9 @@ func argumentRules(action string, props map[string]any) []argumentRule {
 		add(when(anyKey("x", "y"), requires("x", "y")), "Coordinate clicks need both x and y.")
 		add(when(coordMods, requires("x", "y")), "Use coord_space and screenshot_id with x and y only.")
 		add(alternatives("oneOf", requires("node_id"), requires("target"), sel, requires("x", "y")), "Provide only one target: node_id, a selector, target, or x and y.")
+		add(when(fieldIs("raw", true), requires("x", "y")), "Use raw:true only with x and y.")
+		add(when(fieldIs("raw", true), ifPresent("long_click", false)), "Cannot combine raw:true with long_click:true.")
+		add(when(fieldIs("raw", true), ifPresent("double_click", false)), "Cannot combine raw:true with double_click:true.")
 		add(when(fieldIs("long_click", true), ifPresent("double_click", false)), "Cannot combine long_click and double_click.")
 	case "type":
 		add(when(requires("target"), without("node_id")), "Provide either node_id or target, not both.")
@@ -194,6 +197,9 @@ func argumentRules(action string, props map[string]any) []argumentRule {
 	case "key":
 		add(when(fieldIs("key", "paste"), ifPresent("repeat", 1)), "paste cannot be repeated.")
 		add(when(fieldIs("key", "select_all"), ifPresent("repeat", 1)), "select_all cannot be repeated.")
+	case "read_text":
+		add(when(modifiers, sel), "within and index require a selector key.")
+		add(alternatives("oneOf", requires("node_id"), sel), "Give either node_id or a selector.")
 	case "find":
 		add(sel, "Give a selector key, such as text or res_id.")
 	case "wait":

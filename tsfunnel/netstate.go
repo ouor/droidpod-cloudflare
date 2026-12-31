@@ -188,6 +188,8 @@ func currentAndroidIfaces() ([]netmon.Interface, error) {
 type networkManager struct {
 	mu         sync.Mutex
 	online     atomic.Bool
+	validated  atomic.Bool // Android verified Internet access on this route
+	changes    atomic.Uint64
 	rebindFn   func(context.Context) error
 	now        func() time.Time
 	cooldown   time.Duration

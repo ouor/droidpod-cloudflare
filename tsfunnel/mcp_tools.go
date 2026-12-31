@@ -169,6 +169,7 @@ var phoneSchemas = map[string]map[string]any{
 		"y":                 coordProp,
 		"coord_space":       coordSpaceProp,
 		"screenshot_id":     screenshotIDProp,
+		"raw":               withDefault(prop("boolean", "Single x/y tap only. Skip the covering window check. The tap may reach another app."), false),
 		"long_click":        withDefault(prop("boolean", "Do not combine with double_click."), false),
 		"double_click":      withDefault(prop("boolean", "Do not combine with long_click."), false),
 		"return_screenshot": returnScreenshotProp,

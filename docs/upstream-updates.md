@@ -62,6 +62,7 @@ Then read these differences:
 git diff vOLD vNEW -- tsfunnel/main.go
 git diff vOLD vNEW -- tsfunnel android-app/src contract | grep -E '^\+' | grep -iE 'tailscale|\.ts\.net|tailnet|me\.hyunseob'
 git diff vOLD vNEW -- android-app/AndroidManifest.xml .github
+git diff vOLD vNEW -- android-app/src/me/hyunseob/droidpod/TsSupervisor.java tsfunnel/netstate.go tsfunnel/control.go
 ```
 
 - **`main.go` below `if cloudflareOnly`** never runs here. If upstream adds something there that every
@@ -70,6 +71,9 @@ git diff vOLD vNEW -- android-app/AndroidManifest.xml .github
 - **A package name written out** as `me.hyunseob.droidpod` is wrong in this app. DroidPod uses it to hide
   its own screens from clients. Use `BridgeService.PACKAGE`.
 - **A new event** that reports Tailscale's state never comes. Decide what the tunnel should send instead.
+- **An answer the app waits for.** `TsSupervisor` sends the network state again until `/control/network`
+  answers `rebound`, which upstream's code below `if cloudflareOnly` sets up. `acceptNetworkUpdates` in
+  `tsfunnel/cloudflare.go` does it for the tunnel. Look for more of these in the diff of `TsSupervisor.java`.
 - **A component with `android:process`** must have a name that starts with a colon. Any other makes
   `CloudflareTunnel.appId()` return the wrong name. The check script fails on it.
 - **A new language** needs its texts in `android-app/cloudflare/res` and `overrides`. The check script

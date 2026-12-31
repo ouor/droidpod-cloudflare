@@ -145,10 +145,10 @@
     <string name="action_copy_first_prompt">Copy first prompt</string>
     <string name="action_copy_setup_prompt">Copy setup prompt</string>
     <string name="clipboard_agent_prompt">Agent prompt</string>
-    <!-- Keep MCP tool names and OAuth protocol identifiers (RFC 8628, droidpod, status) untranslated. -->
-    <string name="prompt_setup_funnel">Help me connect my Android phone via DroidPod at %1$s using Streamable HTTP and OAuth (guide: https://hyunseob.github.io/droidpod/agent-setup.md). If there is no MCP connector menu or it fails, do not stop just because that menu is missing: check whether your shell or HTTP tool (such as curl or Python) can send HTTPS requests and save tokens privately in a workspace file (never in chat or logs), and if so use RFC 8628 Device Flow (register for urn:ietf:params:oauth:grant-type:device_code, request droidpod without a localhost callback, show the request code and verification link, poll for approval) to call MCP directly. Only if neither route works, guide me through connector settings and report which step failed. I will enter the pairing code only on the DroidPod consent page. Once authorized, call status and report any setup issues. If status succeeds and you support skills, offer to install the optional DroidPod skill (https://raw.githubusercontent.com/HyunSeob/droidpod/main/SKILL.md) once. Install it only with my explicit consent.</string>
-    <string name="prompt_setup_tailnet">Help me connect my Android phone via DroidPod at %1$s using Streamable HTTP and OAuth (guide: https://hyunseob.github.io/droidpod/agent-setup.md). The MCP client must be on my tailnet. If there is no MCP connector menu or it fails, do not stop just because that menu is missing: check whether your shell or HTTP tool (such as curl or Python) can send HTTPS requests and save tokens privately in a workspace file (never in chat or logs), and if so use RFC 8628 Device Flow (register for urn:ietf:params:oauth:grant-type:device_code, request droidpod without a localhost callback, show the request code and verification link, poll for approval) to call MCP directly. Only if neither route works, guide me through connector settings and report which step failed. I will enter the pairing code only on the DroidPod consent page. Once authorized, call status and report any setup issues. If status succeeds and you support skills, offer to install the optional DroidPod skill (https://raw.githubusercontent.com/HyunSeob/droidpod/main/SKILL.md) once. Install it only with my explicit consent.</string>
-    <string name="prompt_first">Call status to check my Android phone. If status succeeds and you support skills, offer to install the optional DroidPod skill (https://raw.githubusercontent.com/HyunSeob/droidpod/main/SKILL.md) once. Install it only with my explicit consent. Based on my goals, suggest three useful tasks you can do with it. Offer a Calculator demo. Wait for me to choose.</string>
+    <!-- Keep MCP tool names and OAuth protocol identifiers (RFC 8414, RFC 7591, RFC 8628, droidpod, status) untranslated. -->
+    <string name="prompt_setup_funnel">Connect to my own Android device running DroidPod at %1$s (MCP Streamable HTTP with OAuth 2.0). Use a built-in remote MCP connector if available. Otherwise, if your environment allows outbound HTTPS requests (such as curl or Python) and private local token storage (a workspace file never printed to chat or logs), connect directly via standard OAuth 2.0 Device Flow (RFC 8414 discovery at /.well-known/oauth-authorization-server, RFC 7591 registration for urn:ietf:params:oauth:grant-type:device_code with token_endpoint_auth_method none, RFC 8628 device authorization without a localhost callback — omit scope; pairing issues the single droidpod grant — keep all OAuth endpoints and verification links on the same HTTPS origin without following redirects when sending credentials, show the user_code and verification link, poll the token endpoint, and call MCP at /mcp). I will check the HTTPS origin and enter the pairing code privately on the DroidPod consent page. After either route succeeds, call status and report any setup issues. If neither route is permitted, tell me which step stopped and guide me through connector settings.</string>
+    <string name="prompt_setup_tailnet">Connect to my own Android device running DroidPod at %1$s (MCP Streamable HTTP with OAuth 2.0). The MCP client must be on my tailnet. Use a built-in remote MCP connector if available. Otherwise, if your environment allows outbound HTTPS requests (such as curl or Python) and private local token storage (a workspace file never printed to chat or logs), connect directly via standard OAuth 2.0 Device Flow (RFC 8414 discovery at /.well-known/oauth-authorization-server, RFC 7591 registration for urn:ietf:params:oauth:grant-type:device_code with token_endpoint_auth_method none, RFC 8628 device authorization without a localhost callback — omit scope; pairing issues the single droidpod grant — keep all OAuth endpoints and verification links on the same HTTPS origin without following redirects when sending credentials, show the user_code and verification link, poll the token endpoint, and call MCP at /mcp). I will check the HTTPS origin and enter the pairing code privately on the DroidPod consent page. After either route succeeds, call status and report any setup issues. If neither route is permitted, tell me which step stopped and guide me through connector settings.</string>
+    <string name="prompt_first">Call status to check my Android phone. Based on my goals, suggest three useful tasks you can do with it. Offer a Calculator demo. Wait for me to choose.</string>
 
     <!-- Home Access & Protection Card -->
     <string name="access_card_title">Access &amp; Protection</string>
@@ -513,7 +513,7 @@
     <string name="diag_copy">Copy diagnostics</string>
     <string name="diag_check">Check Public Funnel</string>
     <string name="diag_checking">Checking…</string>
-    <string name="diag_note">The check calls this phone’s own HTTPS service. It cannot confirm access from other networks or MCP sign-in. TLS counts include checks. Copy puts the report below on your clipboard. Nothing is sent automatically.</string>
+    <string name="diag_note">The check calls this phone’s own HTTPS service through each public Funnel address. It cannot confirm access from other networks or MCP sign-in. TLS counts include checks. Copy puts the report below on your clipboard. Nothing is sent automatically.</string>
     <string name="diag_private">Public checks are off in Tailnet Only. Copy puts the report below on your clipboard. Nothing is sent automatically.</string>
     <string name="diag_local">%1$s · Paused %2$s\nService running %3$s\ntsfunnel started %4$s\nRPC listening %5$s · Last RPC %6$s</string>
     <string name="diag_rpc_slow">Last slow RPC · %1$s · %2$s · %3$d ms · phase %4$s · root unavailable %5$d · over budget %6$d total</string>
@@ -558,6 +558,7 @@
     <string name="diag_crash">Crash</string>
     <string name="diag_anr">App not responding</string>
     <string name="diag_success">HTTPS responded on this phone</string>
+    <string name="diag_partial">Partial Funnel outage · This phone answered through some Tailscale ingress endpoints but not others</string>
     <string name="diag_dns">DNS lookup failed</string>
     <string name="diag_tcp">TCP connection failed or address not public</string>
     <string name="diag_tls">TLS handshake failed</string>
@@ -570,6 +571,8 @@
     <string name="diag_expired">Key expired</string>
     <string name="diag_login">Sign-in required</string>
     <string name="diag_milestones">Since start · TCP %1$s · TLS %2$s</string>
+    <string name="diag_ingress">%1$s ingress · %2$d of %3$d responded · Failed at TCP %4$d, TLS %5$d, HTTP %6$d</string>
+    <string name="diag_ingress_unreachable">%1$s ingress · No TCP connection (%2$d tried) · Not counted as an outage</string>
     <string name="diag_control_lost">Local control failed</string>
     <string name="diag_control_back">Local control responded</string>
     <string name="diag_joined">Joined Tailscale</string>

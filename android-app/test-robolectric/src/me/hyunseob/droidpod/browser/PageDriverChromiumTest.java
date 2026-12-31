@@ -332,7 +332,8 @@ public class PageDriverChromiumTest {
         visual.click(Mode.DESKTOP, one("#q"), op);
         visual.type(one("#q"), "test", false, op);
         assertTrue(visual.scroll(true, null, op));
-        Object center = page.eval("Math.floor(innerWidth / 2) + ',' + Math.floor(innerHeight / 2) + ',1'");
+        Object center = page.eval("Math.floor((visualViewport ? visualViewport.width * visualViewport.scale : innerWidth) / 2)"
+                + " + ',' + Math.floor((visualViewport ? visualViewport.height * visualViewport.scale : innerHeight) / 2) + ',1'");
         assertEquals(List.of("80,50,0", "80,50,0", center), events);
     }
 
@@ -412,6 +413,111 @@ public class PageDriverChromiumTest {
         assertEquals("sensitive_field", read("#b"));
         assertEquals("", name("#b"));
         assertFalse(seen(), seen().contains("hunter22"));
+    }
+
+    @Test
+    public void clicksPassThroughPointerEventsNoneOwnPseudoElementsAndWrapperLabels() throws Exception {
+        page.show("""
+                <style>
+                  .spin { position: relative; width: 220px; }
+                  .spin::after { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+                  #own { position: relative; width: 160px; height: 40px; }
+                  #own::after { content: ''; position: absolute; inset: 0; }
+                  #buyCard { position: relative; cursor: pointer; width: 160px; height: 40px; }
+                  #buyCard::after { content: ''; position: absolute; inset: 0; }
+                  #peWrap { cursor: pointer; width: 160px; height: 40px; }
+                  #peSpan { pointer-events: none; }
+                  #blockedWrap { position: relative; width: 160px; height: 40px; }
+                  #cover { position: absolute; inset: 0; z-index: 5; }
+                </style>
+                <div class=spin>
+                  <button id=email onclick="window.hit.push('email')"><span>Continue with email</span></button>
+                </div>
+                <button id=own onclick="window.hit.push('own')">Own pseudo</button>
+                <button id=ceFalse aria-label="Save item" onclick="window.hit.push('ceFalse')">
+                  <span contenteditable=false>Save</span>
+                </button>
+                <div id=buyCard onclick="window.hit.push('buyCard')"><div id=cancelChild onclick="window.hit.push('cancelChild')">Cancel</div></div>
+                <div id=peWrap onclick="window.hit.push('peWrap')"><span id=peSpan>Pass through label</span></div>
+                <div id=blockedWrap>
+                  <button id=blocked onclick="window.hit.push('blocked')">Covered</button>
+                  <div id=cover></div>
+                </div>
+                <div id=clipBox style="position:relative;overflow:clip;cursor:pointer;height:20px;width:160px">
+                  <div style="height:120px"></div>
+                  <div id=clipped style="cursor:pointer" onclick="window.hit.push('clipped')"><span>Clipped</span></div>
+                </div>
+                <style>#clipBox::after { content: ''; position: absolute; inset: 0; }</style>
+                <div id=ariaCard style="position:relative;cursor:pointer;width:160px;height:40px" onclick="window.hit.push('ariaCard')">
+                  <div id=ariaCheck role=checkbox onclick="window.hit.push('ariaCheck')">Check me</div>
+                </div>
+                <div id=ariaCard2 style="position:relative;cursor:pointer;width:160px;height:40px" onclick="window.hit.push('ariaCard')">
+                  <div id=ariaFallback role="switch checkbox" onclick="window.hit.push('ariaFallback')">Toggle</div>
+                </div>
+                <div id=ariaCard3 style="position:relative;cursor:pointer;width:160px;height:40px" onclick="window.hit.push('ariaCard')">
+                  <div id=ariaUpper role=" CHECKBOX " onclick="window.hit.push('ariaUpper')">Upper</div>
+                </div>
+                <style>#ariaCard::after,#ariaCard2::after,#ariaCard3::after { content: ''; position: absolute; inset: 0; }</style>
+                <div style="position:relative;width:160px;height:40px">
+                  <button id=underForm style="width:160px;height:40px" onclick="window.hit.push('underForm')">Under</button>
+                  <form style="position:absolute;inset:0;margin:0"><output name=element style="display:block;width:160px;height:40px"></output></form>
+                </div>
+                <div id=ceHost contenteditable=true style="width:160px;height:40px" onclick="window.hit.push('ceHost')">
+                  <span>Editable child</span>
+                </div>
+                <button id=ceInner style="padding:0;border:0;width:160px;height:40px" onclick="window.hit.push('ceInner')">
+                  <span contenteditable=true style="display:block;width:160px;height:40px">Inner edit</span>
+                </button>
+                <script>window.hit = [];</script>""");
+        driver.click(Mode.DESKTOP, one("#email"), op);
+        driver.click(Mode.DESKTOP, one("#own"), op);
+        assertEquals("Save item", name("#ceFalse"));
+        driver.click(Mode.DESKTOP, one("#ceFalse"), op);
+        driver.click(Mode.DESKTOP, one("#ceHost"), op);
+        Node peNode = driver.snapshot(Mode.DESKTOP, 100, op).nodes().stream()
+                .filter(n -> "Pass through label".equals(n.name())).findFirst().orElseThrow();
+        driver.click(Mode.DESKTOP, peNode, op);
+        driver.settle(op);
+        assertEquals("email,own,ceFalse,ceHost,peWrap", page.eval("window.hit.join(',')"));
+        for (String blockedId : List.of("#blocked", "#clipped", "#buyCard > #cancelChild", "#ariaCheck", "#ariaFallback", "#ariaUpper", "#underForm", "#ceInner")) {
+            BrowserException ex = org.junit.Assert.assertThrows(blockedId, BrowserException.class,
+                    () -> driver.click(Mode.DESKTOP, one(blockedId), op));
+            assertEquals(blockedId, "obscured", ex.code);
+        }
+        assertEquals("refused targets never fired parent handlers",
+                "email,own,ceFalse,ceHost,peWrap", page.eval("window.hit.join(',')"));
+    }
+
+    @Test
+    public void pannedMobileVisualViewportRemainsClickable() throws Exception {
+        page.need("Emulation.setDeviceMetricsOverride",
+                "{\"width\":390,\"height\":844,\"deviceScaleFactor\":1,\"mobile\":true}");
+        try {
+            page.show("""
+                    <meta name=viewport content="width=1000,initial-scale=1">
+                    <div style="width:1000px;height:3000px;position:relative">
+                      <button id=far style="position:absolute;left:650px;top:1693px;width:100px;height:100px"
+                              onclick="window.farHit=true">Far</button>
+                    </div>""");
+            driver.click(Mode.MOBILE, one("#far"), op);
+            driver.settle(op);
+            assertEquals(true, page.eval("window.farHit === true"));
+            // Verify visual viewport was actually panned away from (0,0).
+            assertTrue((Boolean) page.eval("visualViewport.offsetLeft > 0 && visualViewport.offsetTop > 0"));
+        } finally {
+            page.need("Emulation.setDeviceMetricsOverride",
+                    "{\"width\":1440,\"height\":900,\"deviceScaleFactor\":1,\"mobile\":false}");
+        }
+    }
+
+    @Test
+    public void contenteditableElementsWithValuePropertyTakeText() throws Exception {
+        page.show("<ul><li id=li contenteditable=true>old</li></ul>"
+                + "<button id=btn contenteditable=true>old2</button>");
+        driver.type(one("#li"), "updated", false, op);
+        assertEquals("updated", page.eval("li.textContent"));
+        driver.type(one("#btn"), "renamed", false, op);
+        assertEquals("renamed", page.eval("btn.textContent"));
     }
 
     private static JSONObject historyAt(int index) throws Exception {

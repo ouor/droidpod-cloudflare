@@ -45,6 +45,20 @@ public class DiagnosticsTest {
         return r;
     }
 
+    @Test public void closeFinishesAcceptBeforeTheNextControlPoll() throws Exception {
+        FakeTsfunnel server = new FakeTsfunnel().status(STATUS);
+        try (server) {
+            ControlClient.syncControl(ctx);
+            assertTrue(BridgeState.get().hasListenerSample);
+        }
+        assertFalse(server.acceptThread.isAlive());
+        ControlClient.syncControl(ctx);
+        BridgeState disconnected = BridgeState.get();
+        assertEquals("connect", disconnected.controlResult);
+        assertFalse(disconnected.hasListenerSample);
+        assertTrue(report().contains("Saved sample"));
+    }
+
     @Test public void lastSampleSurvivesControlFailureExitAndNewLaunch() throws Exception {
         TestApp.prefs().edit().putString(Prefs.KEY_UPDATE_FROM, "0.8.1").commit();
         Diagnostics.appStarted(ctx);
@@ -133,6 +147,65 @@ public class DiagnosticsTest {
             BridgeState.update(s -> s.childStartedAt = 200);
             assertFalse(report().contains("4200 ms"));
         }
+    }
+
+    private static String ingress(int ok, int tcp, int tls, int http, boolean unreachable) {
+        return "{\"ok\":" + ok + ",\"tcp\":" + tcp + ",\"tls\":" + tls + ",\"http\":" + http
+                + ",\"unreachable\":" + unreachable + ",\"address\":\"192.0.2.1\"}";
+    }
+
+    private String checked(String reply) throws Exception {
+        try (FakeTsfunnel server = new FakeTsfunnel().answer("/control/funnel-check", 200, reply)) {
+            Diagnostics.check(ctx, 100);
+        }
+        return report();
+    }
+
+    @Test public void partialIngressIsNotAPhoneFailure() throws Exception {
+        String r = checked("{\"result\":\"partial\",\"elapsed_ms\":10020,\"connected_ms\":50,\"secure_ms\":230,\"ipv4\":"
+                + ingress(2, 0, 2, 0, false) + ",\"ipv6\":" + ingress(1, 1, 0, 2, false) + ",\"host\":\"private.invalid\"}");
+        assertTrue(r, r.contains("Partial Funnel outage · This phone answered through some Tailscale ingress endpoints but not others · 10020 ms"));
+        assertTrue(r, r.contains("TCP 50 ms · TLS 230 ms\n"
+                + "IPv4 ingress · 2 of 4 responded · Failed at TCP 0, TLS 2, HTTP 0\n"
+                + "IPv6 ingress · 1 of 4 responded · Failed at TCP 1, TLS 0, HTTP 2\n"));
+
+        // A later check without an answer must not show the earlier counts.
+        Diagnostics.check(ctx, 100);
+        r = report();
+        assertTrue(r, r.contains("Local control did not answer"));
+        assertFalse(r, r.contains(" ingress · "));
+    }
+
+    @Test public void aMissingIpFamilyIsNotAnOutage() throws Exception {
+        String r = checked("{\"result\":\"ok\",\"elapsed_ms\":240,\"connected_ms\":50,\"secure_ms\":230,\"ipv4\":"
+                + ingress(4, 0, 0, 0, false) + ",\"ipv6\":" + ingress(0, 4, 0, 0, true) + "}");
+        assertTrue(r, r.contains("HTTPS responded on this phone · 240 ms"));
+        assertTrue(r, r.contains("IPv4 ingress · 4 of 4 responded"));
+        assertTrue(r, r.contains("IPv6 ingress · No TCP connection (4 tried) · Not counted as an outage"));
+        assertFalse(r, r.contains("Partial"));
+
+        // tsfunnel sends zeros for a family without addresses.
+        r = checked("{\"result\":\"tls\",\"elapsed_ms\":10000,\"connected_ms\":50,\"secure_ms\":-1,\"ipv4\":"
+                + ingress(0, 0, 4, 0, false) + ",\"ipv6\":" + ingress(0, 0, 0, 0, false) + "}");
+        assertTrue(r, r.contains("TLS handshake failed · 10000 ms"));
+        assertTrue(r, r.contains("IPv4 ingress · 0 of 4 responded · Failed at TCP 0, TLS 4, HTTP 0"));
+        assertFalse(r, r.contains("IPv6 ingress"));
+    }
+
+    @Test public void implausibleIngressCountsAreLeftOut() throws Exception {
+        String r = checked("{\"result\":\"partial\",\"elapsed_ms\":9,\"ipv4\":{\"ok\":\"Private\",\"tls\":2},\"ipv6\":\"Private\"}");
+        assertTrue(r, r.contains("Partial Funnel outage"));
+        assertFalse(r, r.contains(" ingress · "));
+
+        SharedPreferences p = ctx.getSharedPreferences("connection_history", Context.MODE_PRIVATE);
+        for (int[] bad : new int[][]{{-1, 2, 0, 0}, {17, 0, 0, 0}, {9, 8, 0, 0}, {Integer.MAX_VALUE, Integer.MAX_VALUE, 2, 0}}) {
+            p.edit().putInt("v4_ok", bad[0]).putInt("v4_tcp", bad[1]).putInt("v4_tls", bad[2]).putInt("v4_http", bad[3]).commit();
+            assertFalse(report().contains("IPv4 ingress"));
+        }
+        // "Not counted" is believed only where nothing got past TCP.
+        p.edit().putInt("v4_ok", 1).putInt("v4_tcp", 1).putInt("v4_tls", 0).putInt("v4_http", 0)
+                .putBoolean("v4_unreachable", true).commit();
+        assertTrue(report().contains("IPv4 ingress · 1 of 2 responded · Failed at TCP 1, TLS 0, HTTP 0"));
     }
 
     @Test @Config(sdk = {28, 35}) public void checkAndCopyRequireTapsAndClipboardIsProtected() throws Exception {

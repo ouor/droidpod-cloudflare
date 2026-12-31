@@ -7,6 +7,7 @@ import android.net.LinkAddress;
 import android.net.LinkProperties;
 import android.net.Network;
 import android.net.NetworkCapabilities;
+import android.os.Build;
 import android.util.Log;
 import java.io.BufferedReader;
 import java.io.File;
@@ -40,7 +41,12 @@ final class TsSupervisor {
     private volatile Process tsProcess;
     private final Object networkPushLock = new Object();
     private ScheduledFuture<?> pendingNetworkPush;
+    private boolean forceNetworkPush;
+    private String pendingReason;
+    private int networkRetries;
+    private long networkTicket;
     private String lastPushedNetworkKey = "";
+    private volatile Network blockedNetwork;
     private ConnectivityManager.NetworkCallback networkCallback;
 
     void startTsFunnelSupervisor() {
@@ -88,6 +94,8 @@ final class TsSupervisor {
                     // Keep ProcessBuilder's stdin pipe open for the child's lifetime.
                     // Its EOF tells tsfunnel that Android has ended this app process.
                     env.put("DROIDPOD_SUPERVISED", "1");
+                    // Only these versions can rule out Activity PendingIntents in targetOf.
+                    env.put("DROIDPOD_BACKGROUND_REPLIES", Build.VERSION.SDK_INT >= 31 ? "1" : "0");
                     env.put("TS_HOSTNAME", hostname);
                     env.put("TS_STATE_DIR", stateDir.getAbsolutePath());
                     env.put("LOCAL_RPC_URL", "http://127.0.0.1:" + BridgeService.LOCAL_RPC_PORT + "/rpc");
@@ -114,9 +122,6 @@ final class TsSupervisor {
                     else env.remove("ANDROID_DEFAULT_IFACE");
                     if (!netSnap.dns.isEmpty()) env.put("ANDROID_DNS", netSnap.dns);
                     else env.remove("ANDROID_DNS");
-                    synchronized (networkPushLock) {
-                        lastPushedNetworkKey = netSnap.key();
-                    }
                     if (authKey != null && !authKey.isEmpty()) {
                         env.put("TS_AUTHKEY", authKey);
                     }
@@ -164,6 +169,14 @@ final class TsSupervisor {
                                 String event = line.substring(EVENT_PREFIX.length());
                                 Log.i(TAG, "[tsfunnel] " + SafeUrls.forLog(event));
                                 svc.handleTsEvent(event);
+                                // The environment only seeds addresses and DNS. Publish the
+                                // current network to each child, including an offline start.
+                                if (event.startsWith("CONTROL_LISTENING=")) {
+                                    scheduleNetworkPush("control_ready", true);
+                                } else if (event.equals("FUNNEL_LISTENING") || event.equals("TAILNET_LISTENING")) {
+                                    // Login can outlast all retries before rebind is installed.
+                                    scheduleNetworkPush("listener_ready", false);
+                                }
                             } else {
                                 Log.i(TAG, "[tsfunnel] " + SafeUrls.forLog(line));
                             }
@@ -266,16 +279,18 @@ final class TsSupervisor {
         final String defaultIface;
         final String dns;
         final boolean online;
+        final boolean validated;
 
-        NetworkSnapshot(String ifaces, String defaultIface, String dns, boolean online) {
+        NetworkSnapshot(String ifaces, String defaultIface, String dns, boolean online, boolean validated) {
             this.ifaces = ifaces;
             this.defaultIface = defaultIface;
             this.dns = dns;
             this.online = online;
+            this.validated = validated;
         }
 
         String key() {
-            return online + "|" + defaultIface + "|" + ifaces + "|" + dns;
+            return online + "|" + validated + "|" + defaultIface + "|" + ifaces + "|" + dns;
         }
     }
 
@@ -308,16 +323,20 @@ final class TsSupervisor {
         return sb.toString();
     }
 
-    private static NetworkSnapshot snapshotActiveNetwork(Context ctx) {
+    private NetworkSnapshot snapshotActiveNetwork(Context ctx) {
         try {
             ConnectivityManager cm = (ConnectivityManager) ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
-            if (cm == null) return new NetworkSnapshot("", "", "", true);
+            if (cm == null) return new NetworkSnapshot("", "", "", true, false);
             Network active = cm.getActiveNetwork();
-            if (active == null) return new NetworkSnapshot("", "", "", false);
+            if (active == null) return new NetworkSnapshot("", "", "", false, false);
             NetworkCapabilities caps = cm.getNetworkCapabilities(active);
-            boolean online = caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
+            boolean online = caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    && !active.equals(blockedNetwork);
+            // A new route may work before Android has validated it. Rebind on
+            // availability and again on validation, even with unchanged IPs.
+            boolean validated = online && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
             LinkProperties lp = cm.getLinkProperties(active);
-            if (lp == null) return new NetworkSnapshot("", "", "", online);
+            if (lp == null) return new NetworkSnapshot("", "", "", online, validated);
 
             String iface = lp.getInterfaceName() == null ? "" : lp.getInterfaceName().trim();
             StringBuilder sb = new StringBuilder();
@@ -337,10 +356,10 @@ final class TsSupervisor {
                 }
             }
             String dns = formatDnsServers(lp.getDnsServers());
-            return new NetworkSnapshot(sb.toString(), iface, dns, online);
+            return new NetworkSnapshot(sb.toString(), iface, dns, online, validated);
         } catch (Exception e) {
             Log.w(TAG, "snapshotActiveNetwork failed: " + e.getClass().getSimpleName());
-            return new NetworkSnapshot("", "", "", true);
+            return new NetworkSnapshot("", "", "", true, false);
         }
     }
 
@@ -349,8 +368,13 @@ final class TsSupervisor {
             ConnectivityManager cm = (ConnectivityManager) svc.getSystemService(Context.CONNECTIVITY_SERVICE);
             if (cm == null) return;
             networkCallback = new ConnectivityManager.NetworkCallback() {
+                // Accessed only on Android's serial callback thread.
+                private Network awaitingValidation;
+
                 @Override
                 public void onAvailable(Network network) {
+                    awaitingValidation = null;
+                    blockedNetwork = null;
                     scheduleNetworkPush("available", true);
                 }
 
@@ -361,7 +385,20 @@ final class TsSupervisor {
 
                 @Override
                 public void onCapabilitiesChanged(Network network, NetworkCapabilities caps) {
-                    scheduleNetworkPush("capabilities_changed", false);
+                    // Validation can drop and return before the coalesced
+                    // snapshot, with no change to the network or its IPs.
+                    boolean validated = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+                    boolean restored = validated && network.equals(awaitingValidation);
+                    awaitingValidation = validated ? null : network;
+                    scheduleNetworkPush("capabilities_changed", restored);
+                }
+
+                @Override
+                public void onBlockedStatusChanged(Network network, boolean blocked) {
+                    if (blocked) blockedNetwork = network;
+                    else if (network.equals(blockedNetwork)) blockedNetwork = null;
+                    else return;
+                    scheduleNetworkPush(blocked ? "blocked" : "unblocked", true);
                 }
 
                 @Override
@@ -377,6 +414,10 @@ final class TsSupervisor {
     }
 
     void unregisterNetworkCallback() {
+        synchronized (networkPushLock) {
+            if (pendingNetworkPush != null) pendingNetworkPush.cancel(false);
+            networkTicket++;
+        }
         if (networkCallback != null) {
             try {
                 ConnectivityManager cm = (ConnectivityManager) svc.getSystemService(Context.CONNECTIVITY_SERVICE);
@@ -387,13 +428,38 @@ final class TsSupervisor {
         }
     }
 
+    // Keep the first deadline and the last reason. Later capability and link
+    // callbacks must neither postpone a push forever nor erase an available event.
     private void scheduleNetworkPush(String reason, boolean force) {
-        if (!svc.running) return;
         synchronized (networkPushLock) {
-            if (pendingNetworkPush != null) pendingNetworkPush.cancel(false);
-            pendingNetworkPush = svc.monitorScheduler.schedule(
-                    () -> pushNetworkSnapshot(reason, force), 500, TimeUnit.MILLISECONDS);
+            if (!svc.running) return;
+            pendingReason = reason;
+            forceNetworkPush |= force;
+            if (pendingNetworkPush != null) {
+                if (networkRetries == 0 || !force) return;
+                pendingNetworkPush.cancel(false);
+            }
+            networkRetries = 0;
+            queueNetworkPush(500);
         }
+    }
+
+    private void queueNetworkPush(long delay) {
+        long ticket = ++networkTicket;
+        pendingNetworkPush = svc.monitorScheduler.schedule(() -> sendPendingNetwork(ticket), delay, TimeUnit.MILLISECONDS);
+    }
+
+    private void sendPendingNetwork(long ticket) {
+        String reason;
+        boolean force;
+        synchronized (networkPushLock) {
+            if (ticket != networkTicket) return;
+            pendingNetworkPush = null;
+            reason = pendingReason;
+            force = forceNetworkPush;
+            forceNetworkPush = false;
+        }
+        pushNetworkSnapshot(reason, force);
     }
 
     private void pushNetworkSnapshot(String reason, boolean force) {
@@ -402,7 +468,6 @@ final class TsSupervisor {
         String key = snap.key();
         synchronized (networkPushLock) {
             if (!force && key.equals(lastPushedNetworkKey)) return;
-            lastPushedNetworkKey = key;
         }
         try {
             JSONObject body = new JSONObject();
@@ -410,16 +475,27 @@ final class TsSupervisor {
             body.put("default_iface", snap.defaultIface);
             body.put("dns", snap.dns);
             body.put("online", snap.online);
+            body.put("validated", snap.validated);
             body.put("reason", reason);
-            ControlClient.controlCall("POST", "/control/network", body, 4000);
-            Log.i(TAG, "Network update pushed (" + reason + "): online=" + snap.online
-                    + " iface=" + snap.defaultIface + " dns=" + (snap.dns.isEmpty() ? "none" : "set"));
-        } catch (Exception e) {
-            // tsfunnel may still be starting; clear the cached key so the next
-            // callback retries.
-            synchronized (networkPushLock) {
-                lastPushedNetworkKey = "";
+            JSONObject reply = ControlClient.controlCall("POST", "/control/network", body, 4000);
+            // An online snapshot can be accepted without a rebind during
+            // startup or the two-second cooldown. Send the newest state again.
+            if (reply.optInt("http_status") == 200 && reply.optBoolean("ok")
+                    && (!snap.online || reply.optBoolean("rebound"))) {
+                synchronized (networkPushLock) {
+                    lastPushedNetworkKey = key;
+                }
+                return;
             }
+        } catch (Exception ignored) {
+            // The child may still be starting.
+        }
+        synchronized (networkPushLock) {
+            lastPushedNetworkKey = "";
+            if (!svc.running || pendingNetworkPush != null || networkRetries >= 3) return;
+            long delay = 2500L << networkRetries++;
+            pendingReason = "retry";
+            queueNetworkPush(delay);
         }
     }
 }

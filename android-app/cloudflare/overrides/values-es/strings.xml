@@ -21,6 +21,8 @@
     <string name="status_serving_funnel">MCP disponible por Cloudflare Tunnel.</string>
     <string name="status_ts_reconnecting">Se interrumpió la conexión de Cloudflare Tunnel. Reconectando…</string>
     <string name="diag_check">Probar la dirección pública</string>
+    <string name="diag_note">La prueba conecta con el servicio HTTPS del propio teléfono a través de cada dirección pública de Cloudflare. No confirma el acceso desde otras redes ni la autenticación MCP. Los recuentos TLS incluyen las pruebas. Copiar guarda el informe en el portapapeles. No se envía automáticamente.</string>
+    <string name="diag_partial">Fallo parcial · Este teléfono respondió a través de algunas direcciones de Cloudflare, pero no de otras</string>
     <string name="diag_ts_error">Error del túnel</string>
     <string name="diag_joined">Dirección pública encontrada</string>
     <string name="diag_ts_offline">Túnel sin conexión</string>

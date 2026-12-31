@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-const serverVersion = "1.1.0"
+const serverVersion = "1.3.0"
 
 func textResult(id any, text string, isError bool) map[string]any {
 	result := map[string]any{
@@ -44,17 +44,13 @@ func errorResult(id any, mutating bool, err error) map[string]any {
 
 func leaseBusyResult(id any, mutating bool, c *leaseConflict) map[string]any {
 	m := map[string]any{
-		"error_code":     "busy",
-		"error":          formatConflictMessage(c),
-		"busy_by":        c.OwnerName,
-		"retry_after_ms": c.RetryAfterMs,
+		"error_code": "busy",
+		"error":      formatConflictMessage(c),
 	}
 	if mutating {
 		m["outcome"] = outcomeNotSent
 	}
-	if c.InFlight {
-		m["in_flight"] = true
-	}
+	c.addDetails(m)
 	addHint(m, "busy")
 	return textResult(id, marshalResult(m), true)
 }

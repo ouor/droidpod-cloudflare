@@ -106,8 +106,8 @@ func TestControlNetworkEndpoint(t *testing.T) {
 	})
 
 	status, out := control(t, ctl, "secret", "POST", "/control/network",
-		`{"ifaces":"wlan0=192.168.1.44/24","default_iface":"wlan0","dns":"164.124.101.2;2001:4860:4860::8888","online":true,"reason":"wifi"}`)
-	if status != http.StatusOK || out["ok"] != true || out["rebound"] != true || out["online"] != true || rebinds != 1 {
+		`{"ifaces":"wlan0=192.168.1.44/24","default_iface":"wlan0","dns":"164.124.101.2;2001:4860:4860::8888","online":true,"validated":true,"reason":"wifi"}`)
+	if status != http.StatusOK || out["ok"] != true || out["rebound"] != true || out["online"] != true || !app.net.validated.Load() || rebinds != 1 {
 		t.Fatalf("network online: status=%d body=%v rebinds=%d", status, out, rebinds)
 	}
 	if gotDNS := androidDNS.currentSystemDNS(); len(gotDNS) != 2 || gotDNS[0] != "164.124.101.2:53" {
@@ -116,7 +116,7 @@ func TestControlNetworkEndpoint(t *testing.T) {
 
 	// Offline skips rebind and marks host offline.
 	status, out = control(t, ctl, "secret", "POST", "/control/network", `{"online":false,"reason":"lost"}`)
-	if status != http.StatusOK || out["ok"] != true || out["rebound"] != false || out["online"] != false || app.net.isOnline() {
+	if status != http.StatusOK || out["ok"] != true || out["rebound"] != false || out["online"] != false || app.net.isOnline() || app.net.validated.Load() {
 		t.Fatalf("network offline: status=%d body=%v online=%v", status, out, app.net.isOnline())
 	}
 

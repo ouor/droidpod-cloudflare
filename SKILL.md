@@ -40,6 +40,6 @@ At `stage:"typecheck"` nothing ran. Use the one-based line and column to fix the
 - `not_sent` means the requested input was never sent. This is normal for successful reads. On failure check the hint and current focus, which may have changed.
 - `unknown` or a lost response means an input may have landed. Inspect the screen, browser task or `status.last_actions`. Never blindly replay sent or uncertain steps.
 
-Stop on `protected_ui`, `blocked_app`, `blocked_notification`, `paused` or `server_paused`. Respect the owner's controls. For manual steps share the `request_control` link privately and wait for return. Call `release` when finished for each target, including `task_id` for the browser.
+Stop on `protected_ui`, `blocked_app`, `blocked_notification`, `paused` or `server_paused`. Respect the owner's controls. For manual steps share the `request_control` link privately and wait for return. The phone lease starts at the first step that needs the screen. Release the phone when done with that lease. For a browser task, call `release` with its `task_id`.
 
 If offline, keep pairing intact. Ask the owner to open **Settings → Network → Connection diagnostics**, use **Check Public Funnel** if available and review the report before sharing anything via **Copy diagnostics**.

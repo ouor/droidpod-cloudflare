@@ -141,10 +141,10 @@
     <string name="action_copy_first_prompt">复制第一条提示词</string>
     <string name="action_copy_setup_prompt">复制设置提示词</string>
     <string name="clipboard_agent_prompt">智能体提示词</string>
-    <!-- Keep MCP tool names and OAuth protocol identifiers (RFC 8628, droidpod, status) untranslated. -->
-    <string name="prompt_setup_funnel">帮我通过 %1$s 上的 DroidPod 连接我的 Android 手机，使用 Streamable HTTP 和 OAuth（指南：https://hyunseob.github.io/droidpod/agent-setup.md）。如果没有 MCP 连接器菜单或连接失败，不要仅因此停止：请检查你的终端或 HTTP 工具（如 curl 或 Python）能否直接发送 HTTPS 请求，并将令牌私密保存在工作区文件中（切勿输出到聊天或日志）；如果可以，请使用 RFC 8628 设备流程（注册 urn:ietf:params:oauth:grant-type:device_code，不使用 localhost 回调请求 droidpod，向我显示请求码和验证链接并轮询等待批准）直接调用 MCP。仅当两种方式都不可行时，再指导我完成连接器设置并说明在哪一步受阻。我只会在 DroidPod 授权页面输入配对码。授权完成后，调用 status 并报告任何设置问题。如果 status 调用成功且你支持技能，请只询问一次我是否要安装可选的 DroidPod 技能（https://raw.githubusercontent.com/HyunSeob/droidpod/main/SKILL.md）。只有在我明确同意后才能安装。</string>
-    <string name="prompt_setup_tailnet">帮我通过 %1$s 上的 DroidPod 连接我的 Android 手机，使用 Streamable HTTP 和 OAuth（指南：https://hyunseob.github.io/droidpod/agent-setup.md）。MCP 客户端必须位于我的 Tailnet 中。如果没有 MCP 连接器菜单或连接失败，不要仅因此停止：请检查你的终端或 HTTP 工具（如 curl 或 Python）能否直接发送 HTTPS 请求，并将令牌私密保存在工作区文件中（切勿输出到聊天或日志）；如果可以，请使用 RFC 8628 设备流程（注册 urn:ietf:params:oauth:grant-type:device_code，不使用 localhost 回调请求 droidpod，向我显示请求码和验证链接并轮询等待批准）直接调用 MCP。仅当两种方式都不可行时，再指导我完成连接器设置并说明在哪一步受阻。我只会在 DroidPod 授权页面输入配对码。授权完成后，调用 status 并报告任何设置问题。如果 status 调用成功且你支持技能，请只询问一次我是否要安装可选的 DroidPod 技能（https://raw.githubusercontent.com/HyunSeob/droidpod/main/SKILL.md）。只有在我明确同意后才能安装。</string>
-    <string name="prompt_first">调用 status 检查我的 Android 手机。如果 status 调用成功且你支持技能，请只询问一次我是否要安装可选的 DroidPod 技能（https://raw.githubusercontent.com/HyunSeob/droidpod/main/SKILL.md）。只有在我明确同意后才能安装。根据我的目标，提出三个你可以用这台手机完成的有用任务，并提供一个计算器演示。等我选择后再继续。</string>
+    <!-- Keep MCP tool names and OAuth protocol identifiers (RFC 8414, RFC 7591, RFC 8628, droidpod, status) untranslated. -->
+    <string name="prompt_setup_funnel">请连接到我自己的 Android 设备上运行的 DroidPod：%1$s（MCP Streamable HTTP 与 OAuth 2.0）。如有内置远程 MCP 连接器，请优先使用。否则，如果你的环境允许发出 HTTPS 请求（如 curl 或 Python）并私密保存本地令牌（保存在工作区文件中，切勿输出到聊天或日志），请使用标准 OAuth 2.0 Device Flow 直接连接（通过 RFC 8414 访问 /.well-known/oauth-authorization-server 发现端点，通过 RFC 7591 注册 urn:ietf:params:oauth:grant-type:device_code 且 token_endpoint_auth_method 为 none，通过 RFC 8628 请求设备授权且不使用 localhost 回调——省略 scope，配对会授予单一 droidpod 权限——确认所有 OAuth 端点和验证链接都与该 HTTPS 来源一致且发送凭据时不跟随重定向，向我显示 user_code 和验证链接，轮询令牌端点，然后调用 /mcp）。我会核对 HTTPS 来源，并仅在 DroidPod 授权页面私密输入配对码。无论通过哪种方式连接成功，都请调用 status 并报告任何设置问题。如果两种方式均不被允许，请告诉我停在哪一步并指导我完成连接器设置。</string>
+    <string name="prompt_setup_tailnet">请连接到我自己的 Android 设备上运行的 DroidPod：%1$s（MCP Streamable HTTP 与 OAuth 2.0）。MCP 客户端必须位于我的 Tailnet 中。如有内置远程 MCP 连接器，请优先使用。否则，如果你的环境允许发出 HTTPS 请求（如 curl 或 Python）并私密保存本地令牌（保存在工作区文件中，切勿输出到聊天或日志），请使用标准 OAuth 2.0 Device Flow 直接连接（通过 RFC 8414 访问 /.well-known/oauth-authorization-server 发现端点，通过 RFC 7591 注册 urn:ietf:params:oauth:grant-type:device_code 且 token_endpoint_auth_method 为 none，通过 RFC 8628 请求设备授权且不使用 localhost 回调——省略 scope，配对会授予单一 droidpod 权限——确认所有 OAuth 端点和验证链接都与该 HTTPS 来源一致且发送凭据时不跟随重定向，向我显示 user_code 和验证链接，轮询令牌端点，然后调用 /mcp）。我会核对 HTTPS 来源，并仅在 DroidPod 授权页面私密输入配对码。无论通过哪种方式连接成功，都请调用 status 并报告任何设置问题。如果两种方式均不被允许，请告诉我停在哪一步并指导我完成连接器设置。</string>
+    <string name="prompt_first">调用 status 检查我的 Android 手机。根据我的目标，提出三个你可以用这台手机完成的有用任务，并提供一个计算器演示。等我选择后再继续。</string>
 
     <!-- Home Access & Protection Card -->
     <string name="access_card_title">访问与保护</string>
@@ -490,7 +490,7 @@
     <string name="diag_copy">复制诊断信息</string>
     <string name="diag_check">检测 Public Funnel</string>
     <string name="diag_checking">正在检测…</string>
-    <string name="diag_note">检测会从本机访问自己的 HTTPS 服务，无法确认其他网络能否访问或 MCP 能否通过认证。TLS 统计包含自检。点击复制只会将下方报告放入剪贴板，不会自动发送。</string>
+    <string name="diag_note">检测会从本机通过 Funnel 的每个公网地址访问自己的 HTTPS 服务，无法确认其他网络能否访问或 MCP 能否通过认证。TLS 统计包含自检。点击复制只会将下方报告放入剪贴板，不会自动发送。</string>
     <string name="diag_private">仅 Tailnet 模式下不检测公网连接。点击复制只会将下方报告放入剪贴板，不会自动发送。</string>
     <string name="diag_local">%1$s · 暂停 %2$s\n服务运行中 %3$s\ntsfunnel 启动 %4$s\nRPC 监听 %5$s · 上次 RPC %6$s</string>
     <string name="diag_rpc_slow">上次慢 RPC · %1$s · %2$s · %3$d ms · 阶段 %4$s · 根节点不可用 %5$d · 累计超预算 %6$d 次</string>
@@ -535,6 +535,7 @@
     <string name="diag_crash">崩溃</string>
     <string name="diag_anr">应用无响应</string>
     <string name="diag_success">本机收到 HTTPS 响应</string>
+    <string name="diag_partial">Funnel 部分故障 · 本机可通过部分 Tailscale 入口节点响应，其余入口失败</string>
     <string name="diag_dns">DNS 查询失败</string>
     <string name="diag_tcp">TCP 连接失败或地址非公网</string>
     <string name="diag_tls">TLS 握手失败</string>
@@ -547,6 +548,8 @@
     <string name="diag_expired">密钥已过期</string>
     <string name="diag_login">需要登录</string>
     <string name="diag_milestones">自开始起 · TCP %1$s · TLS %2$s</string>
+    <string name="diag_ingress">%1$s 入口 · %3$d 个中有 %2$d 个响应 · 失败阶段 TCP %4$d、TLS %5$d、HTTP %6$d</string>
+    <string name="diag_ingress_unreachable">%1$s 入口 · 无法建立 TCP 连接（已尝试 %2$d 个）· 不计为故障</string>
     <string name="diag_control_lost">本地控制失败</string>
     <string name="diag_control_back">本地控制已响应</string>
     <string name="diag_joined">已加入 Tailscale</string>

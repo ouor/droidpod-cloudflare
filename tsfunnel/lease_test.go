@@ -395,7 +395,7 @@ func TestHTTPMultiBotScreenLeaseEndToEnd(t *testing.T) {
 	}
 
 	// Beta Bot can still read notifications.
-	if m, isErr := postTool(tokBeta, "status", nil); isErr {
+	if m, isErr := postTool(tokBeta, "run", phoneRun("return phone.notifications()")); isErr {
 		t.Fatalf("Beta Bot notifications failed: %v", m)
 	}
 

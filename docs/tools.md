@@ -128,7 +128,7 @@ the same element. For a text field, use `page.type("x", {target:{ref:"@5"}})`.
 You can also select by exact `{role,name}` or by `{css}`. Pass only the keys for
 one form. A whole snapshot node can contain extra keys and will be rejected.
 
-On `stale_ref` or `ambiguous_selector` observe again and pick a unique target. Browser screenshots are display-only. No page input accepts screenshot coordinates. Browser-only work takes no phone lease. Reading the clipboard for a paste can briefly move phone focus. A mixed run reserves the browser first. The phone lease begins at the first phone RPC. A later phone conflict can follow a successful browser action.
+On `stale_ref` or `ambiguous_selector` observe again and pick a unique target. Browser screenshots are display-only. No page input accepts screenshot coordinates. Browser-only work takes no phone lease. Reading the clipboard for a paste can briefly move phone focus. A mixed run reserves the browser first. The [phone lease](#one-client-at-a-time) begins when a step needs the phone screen. A later phone conflict can follow a successful browser action.
 
 `page.goto(url)` returns the final `url` and `title`. Catch `navigation_failed` to inspect the Chromium error and choose another destination. A snapshot includes the URL, title and nodes with optional `checked`, `disabled`, `href` and ordinary field `value`. Sensitive field values are omitted. Inline `args` can carry short refs like `@21` and labels like `p1`.
 
@@ -229,6 +229,7 @@ strings. A reply `message` rejects `""` but accepts `" "`.
 | Options | Inclusive limits and defaults |
 | --- | --- |
 | `phone.read` | `max_nodes` 10–300 (120), `only_interactive` true, `format` JSON |
+| `phone.readText` | Current node ID or selector. `take` is `text` (default), `desc` or `hint`. `max_text_len` 1–8192 (4000) Unicode code points |
 | `screenshot` | `max_width` 240–1080 (720), `quality` 30–95 (75), `grid_step` 10–200 implies grid, `zoom` 1–16 |
 | Coordinates and IDs | Nonnegative integer pixels within the chosen image or screen. Width, height and node IDs are positive. Android integers are at most 2147483647 |
 | `phone.scroll` | With `until_text`, `max_scrolls` 1–25 (8) and optional `exact`. For coordinate swipes, `duration_ms` 50–3000 (300) |
@@ -349,7 +350,15 @@ After checking the post and button, pass the chosen key in a second `run`.
 
 A client that uses the screen keeps it for 30 seconds after its last call (10 seconds if it only read the
 screen), so that it can think between steps. Until then another client's screen tools answer `busy` with
-`retry_after_ms`. `status` and `help` require no screen lease. Phone-targeted runs reserve the screen even for a notification read.
+`retry_after_ms`. `status` and `help` require no screen lease. A run reserves the phone screen when it first needs it, including for a screen read or a notification button.
+
+`phone.apps()` and `phone.notifications()` can run while another client holds the screen.
+On Android 12 or later, `phone.replyNotification()` can also run in the background. DroidPod excludes
+replies that directly launch an Activity and checks again before sending. Android 9–11 cannot identify
+these actions, so replies still require a lease there.
+Background calls leave an existing lease in place. A background-only run needs no `release`.
+If a reply succeeds before a screen step returns `busy`, the run reports `outcome: "sent"`. Retry only
+the unfinished work. Pause and owner control still block these calls.
 
 `release` with `target:"phone"` gives the screen up at once: call it after the last step of a task, not between steps. It
 also takes down the control indicator and lets the display sleep again. It answers `released: true`, or
@@ -382,8 +391,10 @@ windows: system com.android.systemui [0,0,1080,91] | app com.android.settings "S
   Combining `return_tree:false` with an explicit `settle:"fast"` settles intermediate transitions without
   building or returning a tree.
 - A `node_id` embeds the generation of the tree it came from and is valid only for the latest tree. An older
-  id, a node that left the active window, or a recycled list row fails with `not_sent` / `stale_node` plus a
-  fresh tree. A script's read-only `phone.find()` on an unchanged screen (same window, no input since) adds to the
+  ID, a node that left the active window, or a recycled list row can cause `stale_node`. For inputs,
+  the error reports `not_sent` and normally includes a fresh tree. For `phone.readText`, the step error
+  carries neither an input outcome nor a replacement tree. Call `phone.read()` to choose a fresh ID.
+  A script's read-only `phone.find()` on an unchanged screen (same window, no input since) adds to the
   latest tree instead of replacing it, so ids from an earlier `phone.read()` or `phone.find()` stay valid.
 - `format: "json"` gives one object per node: `{node_id, class, text, desc, hint, res_id, flags…, enabled, bounds}`. `node_id` and `class` match what `phone.find()`, `candidates[]`, and `match` report (merged `phone.readList` items report `class` without `node_id`, since rows come from multiple scrolled screens). Key differences between `phone.read({format: "json"})` / `phone.read()` and `phone.find()`:
 
@@ -396,6 +407,9 @@ windows: system com.android.systemui [0,0,1080,91] | app com.android.settings "S
   | `text` | Folds non-interactive labels inside a clickable row (`"a \| b"`); omitted when empty | Each node's own unfolded text (always present, `""` when empty) |
 
   Because `phone.read()` folds row labels while `phone.find()` reports each node's own unfolded `text`/`desc`, compare a `phone.find()` match against a single node's own label rather than the merged row string. When returning a large `phone.read()` result from a script, project only the fields you need so it does not exceed the script export cap (`result_truncated: true`, `result: null`).
+- For a long preview, use `return phone.readText(1003)` with the actual current `node_id`. This reads the live label, including folded children of a tree row. On `stale_node`, inspect a fresh tree before choosing again.
+- To read one node's own field directly, use `return phone.readText({res_id:"body"}, {take:"text", max_text_len:8192})`. A string selects by text. Like `phone.find`, selectors use the best matches in reading order. Hidden notifications are skipped before counting the zero-based `index` (default 0). No match throws `no_match`. Password fields return `sensitive_field`.
+- The result is `{text, truncated}`. A missing field gives an empty string. Check `truncated` before treating the text as complete. It describes only this call's length limit. DroidPod adds no ellipsis and cannot recover text the app withheld from Android accessibility. `phone.readField` still extracts from the shorter `phone.find` preview.
 - Hint text is reported as `hint`, never as content.
 - If an allowed input lands in a protected app (a tap on its launcher icon, a link), the input is still
   `sent`, but the screen comes back empty with `error=blocked_app`.
@@ -412,6 +426,17 @@ Each image has a new `screenshot_id`. Pass it alongside `coord_space:"screenshot
 in `phone.scroll` for both swipe endpoints, in `phone.drag` and `phone.pinch`, at the top level for a centered zoom, or inside the next `crop`. This rejects an older image
 with `stale_screenshot` even if the new image has the same dimensions. Omitting the ID uses this
 client's latest mapping. Omitting both fields uses physical screen pixels.
+
+### Raw coordinate taps
+
+If a floating control moves, disappears or lets touches through, a tap can reach the app underneath.
+Only when that risk is acceptable, use `phone.click({x:90,y:130,raw:true})` to skip the covering
+window check for one tap. Android chooses the recipient. Verify the result before another input.
+Never retry `obscured` automatically with `raw:true`.
+
+Omitting `raw` or passing `false` keeps the usual checks. With `true`, supply both coordinates
+and omit selectors, node IDs, long presses and double taps. Screenshot mapping, bounds, Pause,
+lock screen, DroidPod UI and Sensitive App Guard checks still apply.
 
 ### AMOLED black screen
 
@@ -586,6 +611,10 @@ conflicting target modes such as `node_id` + selector or `node_id` + `x`/`y` are
 In `phone.wait`, when `editable` is omitted, plain `text` never matches inside an input field unless `hint`, `res_id` or `class` is given; explicit `editable: true` matches input fields and explicit `editable: false` excludes them even alongside `hint`, `res_id` or `class`. `text_gone` is always an independent whole-screen non-input text check and is not scoped by `editable`, `clickable`, or `within`.
 Text of a protected app's notification never matches.
 
+`phone.wait` checks the condition again when Android reports a screen change. It also polls
+in case the app sends no event. If Android temporarily provides no active tree during a window
+transition, `text_gone` waits for a readable active or focused window or the timeout.
+
 ## Reading a list
 
 `phone.readList` reads the visible rows of the list (the largest scrollable container, the one `within`
@@ -698,7 +727,8 @@ the answer of a `update` whose access ended while it asked GitHub.
 ## Safety behaviors
 
 - **Click:** several distinct targets for one `text` → `ambiguous_selector` with `candidates[]` instead of
-  a guess. A coordinate tap under a heads-up notification, the status bar or another overlay → `obscured`.
+  a guess. By default a notification, system bar or overlay can block a coordinate tap
+  with `obscured` (see [raw coordinate taps](#raw-coordinate-taps)).
   Locked phone → `device_locked` (see [the lock screen](#the-lock-screen)).
 - **Type:** by default, use a focused field, `node_id` or `target`. Otherwise expect `no_focused_field`
   with candidates. See [editors missing from the tree](#editors-missing-from-the-tree) for the optional

@@ -389,6 +389,7 @@ func (a *App) controlHandler() http.Handler {
 			DefaultIface string `json:"default_iface"`
 			DNS          string `json:"dns"`
 			Online       *bool  `json:"online"`
+			Validated    bool   `json:"validated"`
 			Reason       string `json:"reason"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&body); err != nil {
@@ -400,6 +401,8 @@ func (a *App) controlHandler() http.Handler {
 			online = *body.Online
 		}
 		rctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		a.net.changes.Add(1)
+		a.net.validated.Store(online && body.Validated)
 		rebound, err := a.net.applyUpdate(rctx, body.Ifaces, body.DefaultIface, body.DNS, online, strings.TrimSpace(body.Reason))
 		cancel()
 		if rebound {

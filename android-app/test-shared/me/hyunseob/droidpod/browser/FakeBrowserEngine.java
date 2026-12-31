@@ -97,6 +97,7 @@ public final class FakeBrowserEngine implements ManagedBrowserEngine {
         @Override public boolean canGoBack() { return back; }
         @Override public boolean canGoForward() { return forward; }
         public Runnable whileFlushing;
+        public Runnable onListen;
         @Override public void flush(Op op) throws BrowserException {
             op.check();
             if (whileFlushing != null) whileFlushing.run();
@@ -391,6 +392,9 @@ public final class FakeBrowserEngine implements ManagedBrowserEngine {
 
         @Override
         public void setFrameListener(FrameListener listener) {
+            Runnable hook = onListen;
+            onListen = null;
+            if (hook != null) hook.run();
             frames = listener;
         }
 

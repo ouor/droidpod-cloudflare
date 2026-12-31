@@ -1226,10 +1226,15 @@ func TestNotificationActionReceipt(t *testing.T) {
 func TestNotificationActionUnderControlLease(t *testing.T) {
 	var app *App
 	app, bridge := newScriptApp(t, func(req bridgeRequest) any {
-		if req.CallerID != fullCaller.ClientID || req.LeaseTTLMs == 0 {
-			t.Errorf("lost caller or lease: %v", req)
+		lease := app.lease.snapshot(req.CallerID)
+		if req.CallerID != fullCaller.ClientID {
+			t.Errorf("lost caller: %v", req)
 		}
-		if lease := app.lease.snapshot(req.CallerID); lease == nil || !lease.InFlight {
+		if req.Action == "get_notifications" {
+			if req.LeaseTTLMs != 0 || lease != nil {
+				t.Errorf("listing buttons reserved the screen: %v", lease)
+			}
+		} else if req.LeaseTTLMs == 0 || lease == nil || !lease.InFlight {
 			t.Errorf("no active screen lease for %s", req.Action)
 		}
 		switch req.Action {
@@ -1255,5 +1260,129 @@ func TestNotificationActionUnderControlLease(t *testing.T) {
 	`)
 	if out["outcome"] != outcomeUnknown || bridge.count("notification_action") != 1 || len(bridge.list()) != 2 {
 		t.Fatalf("script continued after unknown: %v %v", out, bridge.list())
+	}
+}
+
+func TestScriptDefersScreenLeaseUntilScreenAccess(t *testing.T) {
+	var app *App
+	app, bridge := newScriptApp(t, func(req bridgeRequest) any {
+		lease := app.lease.snapshot(req.CallerID)
+		if req.Action == "get_tree" {
+			if lease == nil || !lease.InFlight || req.LeaseTTLMs != 30000 {
+				t.Errorf("screen read without control lease: %v", lease)
+			}
+		} else if req.LeaseTTLMs != 0 {
+			t.Errorf("%s received a display hold", req.Action)
+		}
+		if req.Action == "get_notifications" {
+			return map[string]any{"count": 0, "notifications": []any{}}
+		}
+		if req.Action == "list_apps" && (lease == nil || !lease.InFlight) {
+			t.Error("background step dropped the existing lease")
+		}
+		return nil
+	})
+	out := checkedRun(t, app, fullCaller, "phone", "", `
+		if (phone.notifications().count) phone.click("Open")
+		return phone.notifications().count
+	`)
+	if out["result"] != float64(0) || app.lease.snapshot("") != nil || bridge.count("click") != 0 {
+		t.Fatal(out, bridge.list())
+	}
+	out = checkedRun(t, app, fullCaller, "phone", "", `
+		phone.notifications(); phone.read(); phone.apps(); phone.read()
+	`)
+	lease := app.lease.snapshot(fullCaller.ClientID)
+	if out["ok"] != true || bridge.count("get_tree") != 2 || lease == nil || lease.InFlight {
+		t.Fatal(out, bridge.list(), lease)
+	}
+}
+
+func TestBackgroundFailureDoesNotFetchScreen(t *testing.T) {
+	app, bridge := newScriptApp(t, func(req bridgeRequest) any {
+		return map[string]any{"error_code": "notification_listener_disabled", "error": "disabled"}
+	})
+	out := checkedRun(t, app, fullCaller, "phone", "", "return phone.notifications()")
+	if out["error_code"] != "notification_listener_disabled" || out["screen_summary"] != nil ||
+		app.lease.snapshot("") != nil || len(bridge.list()) != 1 || bridge.count("get_notifications") != 1 {
+		t.Fatal(out, bridge.list())
+	}
+}
+
+func TestScreenConflictAfterBackgroundSteps(t *testing.T) {
+	app, bridge := newScriptApp(t, func(req bridgeRequest) any {
+		if req.CallerID != fullCaller.ClientID || req.LeaseTTLMs != 0 {
+			t.Errorf("unexpected caller or TTL for %s", req.Action)
+		}
+		return nil
+	})
+	finish, _, conflict := app.lease.acquire(readCaller, "run", screenControl)
+	if conflict != nil {
+		t.Fatal(conflict)
+	}
+	defer finish()
+	// Older Android versions cannot tell whether a reply launches an Activity.
+	const reply = `phone.replyNotification({reply_key:"mock",message:"OK"})`
+	legacy := checkedRun(t, app, fullCaller, "phone", "", reply)
+	if legacy["error_code"] != "busy" || len(bridge.list()) != 0 {
+		t.Fatal(legacy, bridge.list())
+	}
+	app.backgroundReplies = true
+	for _, tc := range []struct{ step, outcome string }{
+		{"phone.apps()", outcomeNotSent},
+		{reply, outcomeSent},
+	} {
+		out := checkedRun(t, app, fullCaller, "phone", "", tc.step+`
+			phone.output("done", true); phone.click("Next")
+		`)
+		outputs, _ := out["outputs"].(map[string]any)
+		if out["outcome"] != tc.outcome || out["error_code"] != "busy" || out["busy_by"] != readCaller.ClientName ||
+			outputs["done"] != true || out["calls"] != float64(1) || out["failed_call"] != "phone.click" {
+			t.Fatal(out, bridge.list())
+		}
+	}
+	if bridge.count("list_apps") != 1 || bridge.count("reply_notification") != 1 || len(bridge.list()) != 2 {
+		t.Fatal(bridge.list())
+	}
+}
+
+func TestReadText(t *testing.T) {
+	app, b := newScriptApp(t, func(req bridgeRequest) any {
+		if req.Action == "read_text" {
+			return map[string]any{"text": strings.Repeat("😀", 8192), "truncated": false}
+		}
+		return nil
+	})
+	out := runTestScript(t, app, fullCaller, `
+		const id = phone.find("Total").matches[0]!.node_id!
+		const body = phone.readText(id, {max_text_len:8192})
+		phone.readText("Note", {take:"desc", index:0})
+		phone.readText({res_id:"body",within:"#row"}, {take:"hint", max_text_len:1})
+		return body.truncated ? "" : body.text
+	`, nil)
+	if out["result"] != strings.Repeat("😀", 8192) || strings.Join(b.list(), ",") != "find,read_text,read_text,read_text" {
+		t.Fatal(out, b.list())
+	}
+	if fmt.Sprint(b.params[1]["node_id"]) != "1001" || fmt.Sprint(b.params[1]["max_text_len"]) != "8192" ||
+		b.params[2]["text"] != "Note" || b.params[2]["take"] != "desc" || b.params[3]["within"] != "#row" {
+		t.Fatal(b.params)
+	}
+}
+
+func TestReadTextInvalidBeforeLease(t *testing.T) {
+	app, b := newScriptApp(t, nil)
+	out := runTestScript(t, app, fullCaller, `
+		const readLong = phone.readText as any
+		for (const target of [null, false, "", {}, 0, 1.5, {index:1}, {node_id:1,text:"x"},
+			{node_id:1,within:"x"}, {node_id:1,index:0}, {text:"x",take:"other"},
+			{text:"x",take:null}, {text:"x",extra:true},
+			...[null,0,false,1.5,"1",8193].map(max_text_len => ({node_id:1,max_text_len}))]) {
+			try { readLong(target) } catch (e:any) { if(e.code==="invalid_args") continue; throw e }
+			throw Error("accepted invalid target")
+		}
+		return true
+	`, nil)
+	if out["result"] != true || len(b.list()) != 0 || app.lease.snapshot(fullCaller.ClientID) != nil {
+		t.Fatal(out, b.list())
 	}
 }

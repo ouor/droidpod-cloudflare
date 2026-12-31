@@ -192,6 +192,7 @@ public final class BrowserSessionManagerTest {
         new BrowserSessionManagerTest().sleepingPopup();
         new BrowserSessionManagerTest().wakeInterrupted();
         new BrowserSessionManagerTest().popups();
+        new BrowserSessionManagerTest().remotePopups();
         new BrowserSessionManagerTest().labels();
         new BrowserSessionManagerTest().references();
         new BrowserSessionManagerTest().targets();
@@ -1015,6 +1016,93 @@ public final class BrowserSessionManagerTest {
         m.release(call());
         that(engine.tabs.get(0).closed && engine.tabs.get(2).closed, "release closes windows too");
         that(first.popup("https://late.example/") == null, "a closed page opens nothing");
+    }
+
+    private void remotePopups() throws Exception {
+        FakeTab first = open();
+        begin("viewer", "p1");
+        first.picture("opener");
+        OwnerFrame initial = m.ownerFrame("viewer", 0, soon());
+        eq("p1", initial.page(), "remote viewer starts on opener");
+        long tabsBefore = m.ownerStatus().tabsVersion();
+
+        // An automatic background popup stays in the tab list without hijacking the view.
+        FakeTab auto = first.popup("https://ads.example/", false, true);
+        that(auto != null, "automatic popup admitted");
+        eq("p1", m.ownerStatus().page(), "automatic popup does not hijack remote view");
+        that(first.frames != null && auto.frames == null, "frame stream stays on opener");
+        that(m.ownerStatus().tabsVersion() > tabsBefore, "tab inventory version bumps");
+
+        // A user-gesture popup (such as Google OAuth) takes the remote view immediately.
+        FakeTab oauth = first.popup("https://accounts.example/oauth", true, true);
+        that(oauth != null, "gesture popup admitted");
+        eq("p3", m.ownerStatus().page(), "gesture popup becomes active remote page");
+        eq(null, first.frames, "opener frame listener detached");
+        that(oauth.frames != null, "popup frame listener attached");
+        oauth.picture("signin");
+        OwnerFrame popupFrame = m.ownerFrame("viewer", initial.id(), soon());
+        eq("p3", popupFrame.page(), "stream delivers popup frame");
+        eq("https://accounts.example", popupFrame.origin(), "stream reports popup origin");
+        eq("signin", new String(popupFrame.image().bytes()), "popup pixels arrive");
+
+        // Closing the popup mid-flight before input dispatch also normalizes to stale_input.
+        oauth.closed = true;
+        refused("stale_input", () -> m.ownerInput("viewer", "p3", popupFrame.document(), 1,
+                OwnerInput.touch(Phase.UP, 10, 10, 0), soon()), "mid-flight page_closed is stale_input");
+        oauth.closed = false;
+        // Closing the popup returns the remote viewer back to its opener.
+        oauth.listener.onClosed(oauth);
+        eq("p1", m.ownerStatus().page(), "closing popup returns remote view to opener");
+        that(first.frames != null, "opener frame listener re-attached");
+        // An in-flight input targeting the just-closed popup is stale_input, not a fatal disconnect.
+        refused("stale_input", () -> m.ownerInput("viewer", "p3", popupFrame.document(), 2,
+                OwnerInput.touch(Phase.UP, 10, 10, 0), soon()), "closed popup input is stale_input");
+        first.picture("signed-in");
+        OwnerFrame back = m.ownerFrame("viewer", popupFrame.id(), soon());
+        eq("p1", back.page(), "stream resumes opener frames");
+        eq("signed-in", new String(back.image().bytes()), "opener pixels arrive");
+
+        // Concurrent ownerSelect back to p1 while addPopup is swapping listeners cannot leave p1 detached.
+        CountDownLatch started = new CountDownLatch(1);
+        AtomicReference<Throwable> error = new AtomicReference<>();
+        Thread switcher = new Thread(() -> {
+            started.countDown();
+            try {
+                m.ownerSelect("viewer", "p1", soon());
+            } catch (Throwable t) {
+                error.set(t);
+            }
+        });
+        first.onListen = () -> {
+            switcher.start();
+            try {
+                that(started.await(2, TimeUnit.SECONDS), "switcher started");
+                Thread.sleep(30);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        };
+        FakeTab raced = first.popup("https://accounts.example/raced", true, true);
+        that(raced != null, "second gesture popup admitted");
+        switcher.join(2_000);
+        eq(null, error.get(), "concurrent ownerSelect succeeded");
+        eq("p1", m.ownerStatus().page(), "owner selection won");
+        that(first.frames != null && raced.frames == null, "frame listener matches final selection");
+
+        // Concurrent freezeOwner (disconnect) while addPopup is installing a listener cannot leave it attached.
+        world.offset += 5001;
+        first.onListen = () -> {
+            try {
+                m.ownerDisconnect("viewer");
+            } catch (BrowserException e) {
+                throw new AssertionError(e);
+            }
+        };
+        FakeTab frozen = first.popup("https://accounts.example/frozen", true, true);
+        that(frozen != null, "popup admitted before disconnect");
+        eq(State.DISCONNECTED, state(), "viewer disconnected during popup switch");
+        eq(null, first.frames, "opener detached after disconnect");
+        eq(null, frozen.frames, "popup listener cleared after concurrent freezeOwner");
     }
 
     private static long count(FakeTab tab, String what) {

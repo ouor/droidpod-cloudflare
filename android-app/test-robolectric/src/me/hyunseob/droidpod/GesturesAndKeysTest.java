@@ -109,6 +109,48 @@ public class GesturesAndKeysTest {
         return pos;
     }
 
+    private void refusedClick(JSONObject params, String code) throws Exception {
+        JSONObject out = rpc.dispatch("click", params, SystemClock.uptimeMillis() + 5000, "test", 0);
+        assertEquals(out.toString(), code, out.optString("error_code"));
+        assertEquals("not_sent", out.getString("outcome"));
+        assertTrue(shadowOf(a.service).getGesturesDispatched().isEmpty());
+    }
+
+    @Test @Config(sdk = 32)
+    public void onlyExplicitRawTapReachesCoveredPoint() throws Exception {
+        a.window(AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY, "Controls", new Rect(40, 100, 140, 160), null);
+        a.app("Canvas", Node.of(APP, "View", 0, 0, 320, 470));
+        JSONObject tap = new JSONObject().put("x", 90).put("y", 130).put("return_tree", false);
+        refusedClick(tap, "obscured");
+        refusedClick(tap.put("raw", false), "obscured");
+        JSONObject out = runWithGestures("click", tap.put("raw", true), 1, false);
+        assertEquals(out.toString(), "sent", out.optString("outcome"));
+        GestureDescription gesture = shadowOf(a.service).getGesturesDispatched().get(0).description();
+        assertEquals(1, gesture.getStrokeCount());
+        assertArrayEquals(new float[] {90, 130}, pathEnd(gesture.getStroke(0), false), 0.01f);
+    }
+
+    @Test public void rawTapStillChecksArgumentsAndProtectedScreens() throws Exception {
+        a.app("Canvas", Node.of(APP, "View", 0, 0, 320, 470));
+        JSONObject tap = new JSONObject().put("x", 90).put("y", 130).put("raw", true);
+        for (String key : new String[] {"long_click", "double_click"}) {
+            refusedClick(new JSONObject(tap.toString()).put(key, true), "invalid_args");
+        }
+        refusedClick(new JSONObject().put("text", "Play").put("raw", true), "invalid_args");
+        refusedClick(new JSONObject(tap.toString()).put("raw", "true"), "invalid_args");
+        refusedClick(new JSONObject(tap.toString()).put("x", 100000), "out_of_bounds");
+        shadowOf(a.service.getSystemService(android.app.KeyguardManager.class)).setKeyguardLocked(true);
+        refusedClick(tap, "device_locked");
+        shadowOf(a.service.getSystemService(android.app.KeyguardManager.class)).setKeyguardLocked(false);
+        for (String pkg : new String[] {BridgeService.PACKAGE, "com.x8bit.bitwarden"}) {
+            a.clear().window(AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY, "Controls", new Rect(40, 100, 140, 160), null);
+            a.app("Protected", Node.of(pkg, "View", 0, 0, 320, 470));
+            refusedClick(tap, pkg.equals(BridgeService.PACKAGE) ? "protected_ui" : "blocked_app");
+        }
+        TestApp.prefs().edit().putBoolean(Prefs.KEY_PAUSED, true).commit();
+        refusedClick(tap, "paused");
+    }
+
     @Test public void doubleClickDispatchesTwoTimedStrokesAndRejectsLongClickConflict() throws Exception {
         Node btn = Node.of(APP, "Button", 40, 100, 140, 160).text("Photo").click();
         a.app("Gallery", Node.of(APP, "FrameLayout", 0, 0, 320, 470).add(btn));

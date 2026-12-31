@@ -21,6 +21,8 @@
     <string name="status_serving_funnel">Cloudflare Tunnel로 MCP를 서비스하고 있습니다.</string>
     <string name="status_ts_reconnecting">Cloudflare Tunnel 연결이 끊겼습니다. 재연결 중…</string>
     <string name="diag_check">공개 주소 자가진단</string>
+    <string name="diag_note">이 휴대폰에서 Cloudflare의 공개 주소마다 자체 HTTPS 서비스에 연결합니다. 다른 네트워크에서의 접속이나 MCP 인증 성공 여부는 알 수 없습니다. TLS 횟수에는 자가진단도 포함됩니다. 복사를 누르면 아래 내용만 클립보드에 저장되며 자동 전송되지 않습니다.</string>
+    <string name="diag_partial">일부 장애 · 일부 Cloudflare 주소로는 이 휴대폰이 응답했지만 나머지는 실패</string>
     <string name="diag_ts_error">터널 오류</string>
     <string name="diag_joined">공개 주소 확인됨</string>
     <string name="diag_ts_offline">터널 오프라인</string>

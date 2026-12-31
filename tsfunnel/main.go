@@ -73,6 +73,9 @@ func parseMode(raw string) (string, error) {
 }
 
 type App struct {
+	// The Android listener can exclude Activity PendingIntents on API 31+.
+	backgroundReplies bool
+
 	take            takeControl
 	takeSTUN        string
 	takeTailnetOnly bool
@@ -461,6 +464,7 @@ func main() {
 
 	app := newApp(stateDir, localRPC, localSecret)
 	app.funnelMode = mode == modeFunnel
+	app.backgroundReplies = os.Getenv("DROIDPOD_BACKGROUND_REPLIES") == "1"
 	// The app passes the persisted kill-switch state, so a restart of this
 	// process never silently resumes a paused server.
 	epoch, _ := strconv.ParseInt(os.Getenv("DROIDPOD_PAUSE_EPOCH"), 10, 64)
@@ -575,6 +579,7 @@ func main() {
 			emit("READY Tailnet-only listening on %s/mcp", app.publicBase)
 		} else {
 			emit("READY Funnel listening on %s/mcp", app.publicBase)
+			app.monitorFunnel(watchdogCtx, app.probeFunnel)
 		}
 	}()
 

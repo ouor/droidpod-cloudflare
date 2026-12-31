@@ -106,6 +106,7 @@ public final class FramePumpTest {
         new FramePumpTest().resizeWhileEncoding();
         new FramePumpTest().navigationWhileEncoding();
         new FramePumpTest().oldPageStillDrawn();
+        new FramePumpTest().backgroundNavigationHoldsUntilShown();
         new FramePumpTest().viewers();
         new FramePumpTest().failures();
     }
@@ -278,6 +279,62 @@ public final class FramePumpTest {
         draw("an empty page");
         machine.encodeAll();
         eq(List.of("the new page", "an empty page"), viewer.seen, "it is shown as it is");
+    }
+
+    /** A background tab that navigated while detached stays held until re-attached and shown. */
+    private void backgroundNavigationHoldsUntilShown() {
+        long token = pump.changed(true);
+        // Even long after HOLD_MS while detached, no timer expires or repaints an unattended tab.
+        machine.pass(FramePump.HOLD_MS * 10);
+        eq(0, machine.repaints, "no repaint while detached");
+        // Re-attaching after a long background navigation still holds stale pixels until shown.
+        pump.listen(viewer);
+        FramePump.Hold hold = pump.armHold();
+        that(hold != null && hold.version() == token, "hold remains active and arms timeout on attach");
+        draw("stale opener");
+        eq(0, machine.copies, "stale pixels dropped while held");
+        pump.shown(hold);
+        eq(null, pump.armHold(), "shown clears hold");
+        eq(1, machine.repaints, "repaint requested once shown");
+        draw("new opener");
+        machine.encodeAll();
+        eq(List.of("new opener"), viewer.seen, "only the new document paints");
+
+        // Detaching before first paint invalidates both the armed timeout and any stale SHOWN callback.
+        pump.listen(null);
+        long second = pump.changed(true);
+        eq(null, pump.armHold(), "detached pump does not arm timeout");
+        pump.listen(viewer);
+        FramePump.Hold firstAttach = pump.armHold();
+        that(firstAttach != null && firstAttach.version() == second, "armed on first attach");
+        pump.listen(null);
+        machine.pass(FramePump.HOLD_MS * 10);
+        pump.listen(viewer);
+        FramePump.Hold secondAttach = pump.armHold();
+        that(secondAttach != null && secondAttach.version() == second, "hold survived detach and re-arms on re-attach");
+        // A late SHOWN callback from the earlier attach generation must not release the new hold.
+        pump.shown(firstAttach);
+        that(pump.armHold() != null, "stale SHOWN callback from earlier generation ignored");
+        int copiesBefore = machine.copies;
+        draw("stale after detach");
+        eq(copiesBefore, machine.copies, "stale pixels still dropped after detach/re-attach");
+        int before = machine.repaints;
+        machine.pass(FramePump.HOLD_MS - 1);
+        that(pump.armHold() != null, "fallback timer respects full HOLD_MS from re-attach");
+        machine.pass(1);
+        eq(null, pump.armHold(), "fallback timeout releases hold");
+        eq(before + 1, machine.repaints, "repaint requested on fallback timeout");
+
+        // Detaching a local watcher while a remote viewer stays attached must not invalidate the live hold wait.
+        pump.display((w, h, pixels) -> {}, false);
+        long third = pump.changed(true);
+        FramePump.Hold shared = pump.armHold();
+        that(shared != null && shared.version() == third, "hold armed with both remote and local listeners");
+        pump.display(null);
+        int beforeShared = machine.repaints;
+        machine.pass(FramePump.HOLD_MS);
+        eq(null, pump.armHold(), "fallback timeout still releases hold for the remaining remote listener");
+        eq(beforeShared + 1, machine.repaints, "remaining remote listener still gets repaint");
     }
 
     private void viewers() {

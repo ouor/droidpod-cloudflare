@@ -27,13 +27,18 @@ public final class LocalLinkPeer {
                 while (true) {
                     Socket sock = server.accept();
                     sock.setSoTimeout(5000);
-                    try {
-                        link.serve(sock, (method, path, body) -> new LocalLink.Answer(202,
-                                (method + " " + path + " " + new String(body, StandardCharsets.UTF_8))
-                                        .getBytes(StandardCharsets.UTF_8)));
-                    } catch (Exception e) {
-                        System.err.println("serve: " + e);
-                    }
+                    // A connection stays open between requests, so each one gets its own thread.
+                    Thread one = new Thread(() -> {
+                        try {
+                            link.serve(sock, (method, path, body) -> new LocalLink.Answer(202,
+                                    (method + " " + path + " " + new String(body, StandardCharsets.UTF_8))
+                                            .getBytes(StandardCharsets.UTF_8)));
+                        } catch (Exception e) {
+                            System.err.println("serve: " + e);
+                        }
+                    });
+                    one.setDaemon(true);
+                    one.start();
                 }
             }
         }

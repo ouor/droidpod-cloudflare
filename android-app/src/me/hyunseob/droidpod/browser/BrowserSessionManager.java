@@ -483,6 +483,8 @@ public final class BrowserSessionManager {
     private Tab displayedSource;
     private long displayedDocument;
     private ManagedBrowserEngine.LocalFrameListener display;
+    /** Serializes off-screen frame-listener transitions across engine and RPC threads. Lock order: frameLock -> this. */
+    private final Object frameLock = new Object();
     private OwnerFrame frame;
     private long lastFrame;
     /** The owner's last input. One that arrives late or twice is dropped, never delivered. */
@@ -1631,7 +1633,11 @@ public final class BrowserSessionManager {
                 requireViewer(session);
                 if (number <= lastInput) throw BrowserException.notSent("stale_input", "Already used.");
                 lastInput = number;
-                page = page(label);
+                // A popup that closed itself before the viewer saw the next frame is stale, not fatal.
+                page = pages.get(label);
+                if (page == null) {
+                    throw BrowserException.notSent("stale_input", "The page has changed; look at it again.");
+                }
                 Guard current = () -> {
                     requireViewer(session);
                     // A remote editor can retain focus across an address change. Local
@@ -1647,9 +1653,17 @@ public final class BrowserSessionManager {
                 current.check();
                 ticket.guard = current;
             }
-            ensureAwake(page, null, ticket);
-            ticket.stillBound();
-            page.tab.input(input, ticket);
+            try {
+                ensureAwake(page, null, ticket);
+                ticket.stillBound();
+                page.tab.input(input, ticket);
+            } catch (BrowserException e) {
+                if (e.outcome == BrowserException.Outcome.NOT_SENT
+                        && ("page_not_found".equals(e.code) || "page_closed".equals(e.code))) {
+                    throw BrowserException.notSent("stale_input", "The page has changed; look at it again.");
+                }
+                throw e;
+            }
             return null;
         });
     }
@@ -2470,6 +2484,8 @@ public final class BrowserSessionManager {
             // Reserve both the popup and any renderer already being opened.
             capacity = liveLimit - ++opening;
         }
+        Page switchedFrom = null;
+        Page switchedTo = null;
         try {
             // The callback already runs on the engine thread. Never wait for ops here.
             sleepExcessTabs(capacity, ticket, from);
@@ -2487,21 +2503,33 @@ public final class BrowserSessionManager {
                 if (target != null && !blank(target) && blank(popup.url())) child.requestedPopupUrl = target;
                 child.agentUsed = from.agentUsed;
                 child.ownerTab = localOwner() && popup.surface();
-                if (localOwner() && viewed == from) {
-                    unpresent();
-                    viewed = child;
-                    host.watchChanged();
+                if (viewed == from && (localOwner() || state == State.OWNER && gesture)) {
+                    if (localOwner()) {
+                        unpresent();
+                        viewed = child;
+                        used(child);
+                        host.watchChanged();
+                    } else {
+                        // A user-initiated popup (such as OAuth) takes the remote viewer;
+                        // automatic background popups stay in the tab list.
+                        switchedFrom = from;
+                        switchedTo = child;
+                        viewed = child;
+                        used(child);
+                        frame = null;
+                    }
                 }
                 if (newPages.size() == SUMMARY_TABS) newPages.remove(0);
                 newPages.add(child.label);
                 notifyAll();
-                return true;
             }
         } catch (BrowserException interrupted) {
             synchronized (this) { return ticket.began == epoch && blockPopup(opener); }
         } finally {
             synchronized (this) { opening--; }
         }
+        if (switchedFrom != null) show(switchedFrom, switchedTo);
+        return true;
     }
 
     // ---- With the monitor held ---------------------------------------------------------------
@@ -2742,24 +2770,33 @@ public final class BrowserSessionManager {
 
     /** Moves the owner's picture from one tab to another. Not with the monitor held: the engine may answer at once. */
     private void show(Page before, Page next) {
-        Tab old, current;
-        synchronized (this) {
-            old = before == null || before == next ? null : before.tab;
-            current = next == null || localOwner() ? null : next.tab;
-        }
-        if (old != null) old.setFrameListener(null);
-        if (current == null) return;
-        current.setFrameListener(new ManagedBrowserEngine.FrameListener() {
-            @Override
-            public Object onCapture() {
-                return capture(next, current);
+        synchronized (frameLock) {
+            Tab old, current;
+            synchronized (this) {
+                old = before == null || before == next || before == viewed ? null : before.tab;
+                current = next == null || next != viewed || localOwner() || state != State.OWNER ? null : next.tab;
             }
+            if (old != null) old.setFrameListener(null);
+            if (current == null) return;
+            current.setFrameListener(new ManagedBrowserEngine.FrameListener() {
+                @Override
+                public Object onCapture() {
+                    return capture(next, current);
+                }
 
-            @Override
-            public void onFrame(Object capture, Frame image) {
-                picture((Capture) capture, image);
+                @Override
+                public void onFrame(Object capture, Frame image) {
+                    picture((Capture) capture, image);
+                }
+            });
+            // Re-check after installing so a concurrent freezeOwner() (which runs under
+            // the monitor without frameLock) cannot leave a listener on a disconnected tab.
+            boolean stillShown;
+            synchronized (this) {
+                stillShown = state == State.OWNER && !localOwner() && next == viewed && next.tab == current;
             }
-        });
+            if (!stillShown) current.setFrameListener(null);
+        }
     }
 
     private synchronized Capture capture(Page page, Tab source) {

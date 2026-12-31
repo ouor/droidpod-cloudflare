@@ -29,5 +29,5 @@ Check `status.update`, including `current`, `state` and `blocked_by`. Finish and
 ## Connection diagnostics
 
 1. Leave pairing and the Tailscale node intact. Before restarting, ask the owner to open **Settings → Network → Connection diagnostics** in DroidPod.
-2. Retry `status` once and note the UTC attempt time. For Public Funnel, ask the owner to run **Check Public Funnel** if available. This checks reachability from the phone. For Tailnet Only, verify the phone and calling environment are connected to the tailnet. Keep it private.
+2. Retry `status` once and note the UTC attempt time. For Public Funnel, ask the owner to run **Check Public Funnel** if available. This checks reachability from the phone. **Partial Funnel outage** means some Tailscale ingress servers failed while the phone answered through others: retry later instead of restarting or pairing again. For Tailnet Only, verify the phone and calling environment are connected to the tailnet. Keep it private.
 3. Compare the last request in the report with the attempt time. Ask the owner to review the report, tap **Copy diagnostics** and share only the details they choose. Never share credentials, raw logs or screenshots of DroidPod.

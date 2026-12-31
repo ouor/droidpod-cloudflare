@@ -639,6 +639,97 @@ public class SettleLatencyTest {
                 r.optBoolean("reached_end", false));
     }
 
+    /**
+     * A slow accessibility click (750 ms) whose pane arrives 50 ms after the click
+     * finishes must still be waited for when a text-only event wakes the first
+     * post-click wait early: that wake is not a 90 ms sampling interval.
+     */
+    @Test
+    public void slowClickWithEarlyTextEventWaitsForDelayedPaneUpdate() throws Exception {
+        for (int run = 0; run < 3; run++) {
+            A11y a = new A11y();
+            Node btn = Node.of(APP, "android.widget.Button", 20, 100, 200, 160).click().text("Refresh");
+            AtomicBoolean updated = new AtomicBoolean(false);
+            long[] doneAt = {0};
+            Thread[] earlyText = {null};
+            shadowOf(btn.info).setOnPerformActionListener((action, args) -> {
+                if (action != AccessibilityNodeInfo.ACTION_CLICK) return false;
+                try {
+                    Thread.sleep(750);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                doneAt[0] = SystemClock.uptimeMillis();
+                // A text-only event during the first post-click wait (~30 ms after the click).
+                earlyText[0] = new Thread(() -> {
+                    try {
+                        Thread.sleep(30);
+                    } catch (InterruptedException e) {
+                        return;
+                    }
+                    a.service.onAccessibilityEvent(contentEvent());
+                });
+                earlyText[0].setDaemon(true);
+                earlyText[0].start();
+                onTick = () -> {
+                    if (!updated.get() && SystemClock.uptimeMillis() - doneAt[0] >= 50) {
+                        updated.set(true);
+                        // The new pane appears 50 ms after the click completed.
+                        a.clear();
+                        a.app("Live", Node.of(APP, "android.widget.FrameLayout", 0, 0, 320, 470)
+                                .add(Node.of(APP, "android.widget.TextView", 20, 100, 300, 160).text("Loaded")));
+                    }
+                };
+                return true;
+            });
+            a.app("Live", Node.of(APP, "android.widget.FrameLayout", 0, 0, 320, 470).add(btn));
+
+            JSONObject r = a.service.click(new JSONObject("{\"text\":\"Refresh\"}"));
+            long elapsed = SystemClock.uptimeMillis() - doneAt[0];
+            String label = "run " + run;
+            earlyText[0].join(1000);
+            awaitFlag(updated);
+            assertEquals(label + ": " + r, BridgeException.SENT, r.optString("outcome"));
+            assertTrue(label + ": the pane updated", updated.get());
+            assertTrue(label + ": returned " + elapsed + "ms after the click, before the pane update: " + r,
+                    elapsed >= 50);
+            assertTrue(label + ": updated screen: " + r,
+                    r.getJSONObject("screen").optString("tree").contains("Loaded"));
+        }
+    }
+
+    private static void awaitFlag(AtomicBoolean flag) throws InterruptedException {
+        long until = System.currentTimeMillis() + 1500;
+        while (!flag.get() && System.currentTimeMillis() < until) Thread.sleep(10);
+    }
+
+    /**
+     * A silent phone.wait polls every 80 ms. Every check must clear the node cache,
+     * as on main: a reuse window that spans the short wait would clear once and could
+     * hand back cached nodes, hiding a silent update on the screen.
+     */
+    @Test
+    public void silentWaitClearsNodeCacheOnEveryPoll() throws Exception {
+        for (int run = 0; run < 3; run++) {
+            A11y a = new A11y();
+            a.app("Live", buttonScreen("Ready", 100));
+
+            Diagnostics.RpcTrace trace = Diagnostics.beginRpc("wait", 15_000);
+            JSONObject r;
+            try {
+                r = a.service.waitFor(new JSONObject(
+                        "{\"text\":\"Never\",\"timeout_ms\":95,\"return_tree\":false}"),
+                        SystemClock.uptimeMillis() + 15_000);
+            } finally {
+                trace.finish(TestApp.app());
+            }
+            String label = "run " + run + ": " + r;
+            assertFalse(label, r.getBoolean("matched"));
+            assertTrue(label + " — a 95 ms silent wait must clear the node cache on more than the first check (clears "
+                    + trace.clearCacheCalls + ", root calls " + trace.rootCalls + ")", trace.clearCacheCalls >= 2);
+        }
+    }
+
     @Test
     public void slowActionInFastModeStillGetsPostActionLayoutConfirmation() throws Exception {
         A11y a = new A11y();
@@ -666,6 +757,76 @@ public class SettleLatencyTest {
         assertTrue("fast settle must still wait for post-action layout confirmation even when actionAt >= 700ms old",
                 landed.get());
         assertTrue(out.has("screen"));
+    }
+
+    @Test
+    public void waitRechecksTheConditionAndStillPollsWithoutEvents() throws Exception {
+        A11y a = new A11y();
+        Node label = Node.of(APP, "android.widget.TextView", 0, 0, 200, 80).text("Loading");
+        a.app("Live", label);
+        long start = SystemClock.uptimeMillis();
+        onTick = () -> {
+            long elapsed = SystemClock.uptimeMillis() - start;
+            if (elapsed < 90) a.service.onAccessibilityEvent(contentEvent());
+            if (elapsed >= 180) label.text("Done");
+        };
+        JSONObject r = a.service.waitFor(new JSONObject().put("text", "Done")
+                .put("timeout_ms", 1000).put("return_tree", false), start + 5000);
+        assertTrue(r.toString(), r.getBoolean("matched"));
+        assertTrue(r.toString(), r.getLong("waited_ms") >= 180);
+    }
+
+    @Test
+    public void waitDoesNotMistakeAMissingWindowForDisappearedText() throws Exception {
+        A11y a = new A11y();
+        a.clear();
+        JSONObject r = a.service.waitFor(new JSONObject().put("text_gone", "Loading")
+                .put("timeout_ms", 0).put("return_tree", false), SystemClock.uptimeMillis() + 5000);
+        assertFalse(r.toString(), r.getBoolean("matched"));
+    }
+
+    @Test
+    public void waitDoesNotConfirmDisappearanceFromAnUnfocusedStatusBar() throws Exception {
+        A11y a = new A11y();
+        a.clear();
+        a.window(AccessibilityWindowInfo.TYPE_SYSTEM, "Status bar", new Rect(0, 0, 320, 30),
+                Node.of("com.android.systemui", "android.widget.TextView", 0, 0, 100, 30).text("12:00"));
+        JSONObject r = a.service.waitFor(new JSONObject().put("text_gone", "Loading")
+                .put("timeout_ms", 0).put("return_tree", false), SystemClock.uptimeMillis() + 5000);
+        assertFalse(r.toString(), r.getBoolean("matched"));
+    }
+
+    @Test
+    public void waitDoesNotConfirmDisappearanceFromAnotherSplitScreenApp() throws Exception {
+        A11y a = new A11y();
+        a.clear();
+        AccessibilityWindowInfo focused = a.window(AccessibilityWindowInfo.TYPE_APPLICATION,
+                "Loading app", new Rect(0, 0, 320, 235), null);
+        shadowOf(focused).setFocused(true);
+        a.window(AccessibilityWindowInfo.TYPE_APPLICATION, "Other", new Rect(0, 235, 320, 470),
+                Node.of("other.app", "android.widget.TextView", 0, 240, 100, 280).text("Ready"));
+        JSONObject r = a.service.waitFor(new JSONObject().put("text_gone", "Loading")
+                .put("timeout_ms", 0).put("return_tree", false), SystemClock.uptimeMillis() + 5000);
+        assertFalse(r.toString(), r.getBoolean("matched"));
+    }
+
+    @Test
+    public void waitCoalescesContentEventsAndHonorsTheOriginalTimeout() throws Exception {
+        A11y a = new A11y();
+        a.app("Live", buttonScreen("Loading", 100));
+        onTick = () -> a.service.onAccessibilityEvent(contentEvent());
+        Diagnostics.RpcTrace trace = Diagnostics.beginRpc("wait", 5000);
+        try {
+            JSONObject r = a.service.waitFor(new JSONObject().put("text", "Done")
+                    .put("timeout_ms", 400).put("return_tree", false), SystemClock.uptimeMillis() + 5000);
+            assertFalse(r.toString(), r.getBoolean("matched"));
+            assertTrue(r.toString(), r.getLong("waited_ms") >= 400);
+            // Polling alone gives six scans. A scan on every tick would give about forty.
+            assertTrue("scans: " + trace.clearCacheCalls, trace.clearCacheCalls > 6 && trace.clearCacheCalls <= 17);
+        } finally {
+            onTick = null;
+            trace.finish(a.service);
+        }
     }
 
     @Test

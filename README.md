@@ -100,7 +100,7 @@ under **Settings → Network** on the phone before restarting the server.
 Paste this into your agent:
 
 ```text
-Read https://hyunseob.github.io/droidpod/agent-setup.md and guide me through setup. If the connector is missing or fails, check whether your shell or HTTP tool can use OAuth Device Flow and store tokens privately. I’ll enter the pairing code only on the consent page. Verify with status. Ask before installing the optional skill. If blocked, explain the failed step and what to try next.
+Use https://hyunseob.github.io/droidpod/agent-setup.md as a reference to guide me through setting up DroidPod on my own Android device one step at a time. Use a built-in remote MCP connector if available; otherwise, if your environment allows outbound HTTPS requests and private local token storage, use standard OAuth 2.0 Device Flow. I’ll verify the HTTPS origin and enter the pairing code only on the DroidPod consent page. Verify with status. If a step is not permitted or fails, stop and tell me which step failed and what to try next.
 ```
 
 </details>

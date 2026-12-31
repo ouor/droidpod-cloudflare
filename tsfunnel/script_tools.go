@@ -207,7 +207,9 @@ func (a *App) runTool(ctx context.Context, id any, args map[string]any, c rpcCal
 		}
 
 		result := a.runScript(ctx, scriptOptions{Checked: &script, Caller: c, AcquirePhone: acquirePhone, Task: task, Admission: unchanged, Timeout: timeout})
-		if blocked != nil && result["outcome"] == outcomeNotSent && task == nil {
+		// A prior background step may have produced outputs or sent a reply.
+		// Keep its execution result if the first screen step hits a conflict.
+		if blocked != nil && result["calls"] == 0 && task == nil {
 			return leaseBusyResult(id, true, blocked)
 		}
 		if saved != nil {
@@ -253,6 +255,8 @@ func (a *App) runTool(ctx context.Context, id any, args map[string]any, c rpcCal
 			} else {
 				result["error_code"] = "script_changed"
 			}
+		} else if blocked != nil && result["error_code"] == "busy" {
+			blocked.addDetails(result)
 		}
 		return scriptToolResult(id, result)
 	})

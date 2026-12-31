@@ -44,7 +44,7 @@ each continuation. Use a current page snapshot before interacting.
 `run` accepts `timeout_ms` from 1 to 9223372036854 (integer).
 Omit it for no script deadline. There is no input quota. `mutating_calls`
 excludes `not_sent` inputs. Individual phone calls still time out. Keep the
-request open. The first phone operation acquires the screen lease. A browser-only
+request open. The first step that needs the phone screen acquires the [screen lease](tools.md#one-client-at-a-time). A browser-only
 run uses its task instead.
 
 Stop loops on completion or stalled progress. Catch optional errors like

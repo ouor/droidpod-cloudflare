@@ -65,6 +65,11 @@ func buildContracts() map[string]argumentContract {
 	find := selectorFields()
 	find["within"], find["index"], find["max"], find["settle"] = withinProp, indexProp, bounded(1, 200, 50, ""), settleProp
 	register("find", schema(nil, find))
+	readText := selectorFields()
+	readText["node_id"], readText["within"], readText["index"] = nodeProp, withinProp, indexProp
+	readText["take"] = withDefault(enumProp("", "text", "desc", "hint"), "text")
+	readText["max_text_len"] = bounded(1, 8192, 4000, "Unicode code points.")
+	register("read_text", schema(nil, readText))
 	return contracts
 }
 

@@ -39,7 +39,7 @@ final class RpcDispatcher {
             "click", "type", "clipboard", "files", "scroll", "drag", "pinch", "key", "global_action", "open_app",
             "open_url", "notification_action", "reply_notification", "read_list", "update"));
     private static final Set<String> OVERLAY_ACTIONS = new HashSet<>(Arrays.asList(
-            "get_tree", "screenshot", "wait", "click", "type", "clipboard", "scroll", "drag", "pinch", "key", "global_action",
+            "get_tree", "read_text", "screenshot", "wait", "click", "type", "clipboard", "scroll", "drag", "pinch", "key", "global_action",
             "open_app", "open_url", "notification_action", "read_list", "update"));
 
     /** Actions that capture or touch whatever is on screen right now. */
@@ -686,7 +686,8 @@ final class RpcDispatcher {
 
         // Reading the tree of DroidPod's own screen is allowed (the pairing code
         // is redacted); capturing its pixels or operating it is not.
-        boolean readsTree = "get_tree".equals(action) || "wait".equals(action) || "find".equals(action);
+        boolean readsTree = "get_tree".equals(action) || "wait".equals(action) || "find".equals(action)
+                || "read_text".equals(action);
         if (readsTree || SCREEN_INPUTS.contains(action)) {
             // A manual browser window is private even while the accessibility tree is rebinding.
             if (BrowserDisplay.privateScreen()) {
@@ -697,6 +698,9 @@ final class RpcDispatcher {
 
         if ("get_tree".equals(action)) {
             return ax.getTree(p, deadline);
+        }
+        if ("read_text".equals(action)) {
+            return ax.readText(p, deadline);
         }
         if ("find".equals(action)) {
             return ax.find(p, deadline);

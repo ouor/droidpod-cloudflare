@@ -52,3 +52,13 @@ func TestPublicHostname(t *testing.T) {
 		}
 	}
 }
+
+// The app sends its network state again until the answer says "rebound".
+func TestNetworkUpdatesAreAccepted(t *testing.T) {
+	a := &App{net: newNetworkManager(nil)}
+	a.acceptNetworkUpdates(nil)
+	rebound, err := a.net.applyUpdate(t.Context(), "", "", "", true, "test")
+	if err != nil || !rebound {
+		t.Fatalf("rebound = %v, %v; the app would keep retrying", rebound, err)
+	}
+}

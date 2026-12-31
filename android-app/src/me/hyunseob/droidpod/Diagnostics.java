@@ -25,9 +25,10 @@ final class Diagnostics {
 
     private static final String TAG = "DroidPod";
     private static final int LIMIT = 24;
+    private static final int MAX_INGRESS = 16; // maxFunnelEndpoints in funnel_check.go
     static final long SLOW_RPC_MS = 3000L;
     private static final Set<String> KNOWN_ACTIONS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
-            "status", "get_tree", "find", "screenshot", "wait", "click", "type", "clipboard", "scroll",
+            "status", "get_tree", "find", "read_text", "screenshot", "wait", "click", "type", "clipboard", "scroll",
             "drag", "pinch", "key", "global_action", "open_app", "open_url", "list_apps",
             "get_notifications", "reply_notification", "notification_action", "read_list", "files", "release", "update",
             "pairing_code", "take_begin", "take_frame", "take_input", "take_idle_end", "take_end",
@@ -272,15 +273,18 @@ final class Diagnostics {
         if (s.childStartedAt != started || !canCheck(ctx, s)) return;
         String result = "unavailable";
         int ms = -1, connected = -1, secure = -1;
+        JSONObject v4 = null, v6 = null;
         try {
             JSONObject reply = ControlClient.controlCall("POST", "/control/funnel-check", new JSONObject(), 18000);
             if (reply.optInt("http_status") == 200) {
                 switch (reply.optString("result")) {
-                    case "ok": case "dns": case "tcp": case "tls": case "http":
+                    case "ok": case "partial": case "dns": case "tcp": case "tls": case "http":
                         result = reply.getString("result");
                         ms = reply.optInt("elapsed_ms", -1);
                         connected = reply.optInt("connected_ms", -1);
                         secure = reply.optInt("secure_ms", -1);
+                        v4 = reply.optJSONObject("ipv4");
+                        v6 = reply.optJSONObject("ipv6");
                 }
             }
         } catch (Exception ignored) {
@@ -288,10 +292,36 @@ final class Diagnostics {
         }
         if (started != BridgeState.get().childStartedAt || !Prefs.MODE_FUNNEL.equals(Prefs.networkMode(ctx))) return;
         try {
-            store(ctx).edit().putLong("check_run", started).putString("check", result)
+            SharedPreferences.Editor edit = store(ctx).edit().putLong("check_run", started).putString("check", result)
                     .putInt("ms", ms).putInt("connected", connected).putInt("secure", secure)
-                    .putLong("checked", System.currentTimeMillis()).apply();
+                    .putLong("checked", System.currentTimeMillis());
+            // Always replaced, so a failed check never shows the counts of the one before.
+            saveIngress(edit, "v4_", v4);
+            saveIngress(edit, "v6_", v6);
+            edit.apply();
         } catch (RuntimeException ignored) {}
+    }
+
+    private static final String[] INGRESS = {"ok", "tcp", "tls", "http"};
+
+    private static void saveIngress(SharedPreferences.Editor edit, String prefix, JSONObject family) {
+        for (String key : INGRESS) edit.putInt(prefix + key, family == null ? 0 : family.optInt(key, -1));
+        edit.putBoolean(prefix + "unreachable", family != null && family.optBoolean("unreachable"));
+    }
+
+    /** The endpoint counts of one IP family, or nothing unless all of them are plausible. */
+    private static String ingress(Context ctx, SharedPreferences p, String prefix, String family) {
+        int[] n = new int[INGRESS.length];
+        int total = 0;
+        for (int i = 0; i < n.length; i++) {
+            n[i] = p.getInt(prefix + INGRESS[i], 0);
+            if (n[i] < 0 || n[i] > MAX_INGRESS) return "";
+            total += n[i];
+        }
+        if (total == 0 || total > MAX_INGRESS) return "";
+        if (p.getBoolean(prefix + "unreachable", false) && n[1] == total)
+            return "\n" + ctx.getString(R.string.diag_ingress_unreachable, family, total);
+        return "\n" + ctx.getString(R.string.diag_ingress, family, n[0], total, n[1], n[2], n[3]);
     }
 
     private static String duration(int ms) {
@@ -324,6 +354,7 @@ final class Diagnostics {
     private static int probe(String result) {
         switch (result) {
             case "ok": return R.string.diag_success;
+            case "partial": return R.string.diag_partial;
             case "dns": return R.string.diag_dns;
             case "tcp": return R.string.diag_tcp;
             case "tls": return R.string.diag_tls;
@@ -382,6 +413,7 @@ final class Diagnostics {
                     ctx.getString(probe(p.getString("check", ""))), duration(ms)));
             out.append("\n").append(ctx.getString(R.string.diag_milestones,
                     duration(p.getInt("connected", -1)), duration(p.getInt("secure", -1))));
+            out.append(ingress(ctx, p, "v4_", "IPv4")).append(ingress(ctx, p, "v6_", "IPv6"));
         }
         long run = p.getLong("run", 0);
         if (run == 0) {

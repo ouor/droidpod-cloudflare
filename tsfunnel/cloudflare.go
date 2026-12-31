@@ -92,6 +92,7 @@ func (a *App) serveCloudflare() {
 		},
 		KeepAlive: func(r *http.Request) bool { return r.Method == http.MethodPost && r.URL.Path == "/mcp" },
 	})
+	a.acceptNetworkUpdates(t)
 	if err != nil {
 		announce(cloudflare.State{Error: err.Error()})
 		select {}
@@ -128,6 +129,20 @@ func (a *App) announceCloudflare(wd *tsWatchdog) func(cloudflare.State) {
 		}
 		last = s
 	}
+}
+
+// acceptNetworkUpdates makes /control/network answer that the update was acted
+// on. Without that answer the app keeps sending the same state again. What has
+// to be replaced is up to followNetwork; here the connections that are down
+// only stop waiting, since Android may have found the network usable again
+// without a change of its addresses. t is nil without a usable token.
+func (a *App) acceptNetworkUpdates(t *cloudflare.Tunnel) {
+	a.net.setRebind(func(context.Context) error {
+		if t != nil {
+			t.NetworkChanged(false, nil)
+		}
+		return nil
+	})
 }
 
 // routeCheckInterval is how often the connections are compared with the

@@ -145,7 +145,9 @@ phone timer never returns a browser task. Before entering credentials, read
 Open the invitation or choose **Take control of DroidPod Browser**
 on `/take` to step into an existing task. Check the client and the actual site
 before confirming. The Android display can stay off. The toolbar shows the site
-as you navigate. Select another tab for a sign-in popup or choose **New tab**.
+as you navigate. Sign-in popups opened by your tap or click take the view
+automatically and return to the opener when closed; you can also switch tabs or
+choose **New tab**.
 Pinch to zoom the picture without changing the site layout. Tap the keyboard
 button to type directly, including Korean composition. Some biometric or app
 prompts still require local action.

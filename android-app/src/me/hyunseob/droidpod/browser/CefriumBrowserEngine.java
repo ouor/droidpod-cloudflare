@@ -1186,12 +1186,17 @@ public final class CefriumBrowserEngine implements ManagedBrowserEngine {
             }
             if (!surface && !closed) liftPointers();
             if (closed) return;
-            long now = pump.changed(true);
+            pump.changed(true);
             listener.onDocument(this, isLoaded);
-            if (!pump.listening()) return;
+            FramePump.Hold hold = pump.armHold();
+            if (hold != null) awaitShown(hold);
+        }
+
+        private void awaitShown(FramePump.Hold hold) {
             browser.executeDevToolsMethod("Runtime.evaluate", PageDriver.SHOWN, (ok, json) -> {
                 // Asked too early it ends with the old document; then the pump waits for its own time.
-                if (ok) pump.shown(now);
+                // Bound to the attach generation so a late reply from an earlier attach cannot clear a new hold.
+                if (ok) pump.shown(hold);
             });
         }
 
@@ -1693,6 +1698,13 @@ public final class CefriumBrowserEngine implements ManagedBrowserEngine {
         @Override
         public void setLocalListener(LocalFrameListener listener, boolean interactive) {
             pump.display(listener, interactive);
+            if (listener != null) {
+                main.post(() -> {
+                    if (closed || browser.isClosed() || !pump.listening()) return;
+                    FramePump.Hold hold = pump.armHold();
+                    if (hold != null) awaitShown(hold);
+                });
+            }
         }
 
         @Override
@@ -1701,7 +1713,10 @@ public final class CefriumBrowserEngine implements ManagedBrowserEngine {
             main.post(() -> {
                 if (closed || browser.isClosed()) return;
                 lift();
-                if (listener != null) browser.invalidate();
+                if (listener == null || !pump.listening()) return;
+                FramePump.Hold hold = pump.armHold();
+                if (hold != null) awaitShown(hold);
+                else browser.invalidate();
             });
         }
 

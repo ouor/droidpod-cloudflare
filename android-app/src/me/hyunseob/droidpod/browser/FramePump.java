@@ -56,6 +56,10 @@ final class FramePump<P> {
     private boolean missed;
     private boolean waiting;
     private boolean held;
+    /** Bumped whenever listeners attach or detach, invalidating stale fallback timeouts. */
+    private final java.util.concurrent.atomic.AtomicLong attachGen = new java.util.concurrent.atomic.AtomicLong();
+    private long holdArmed;
+    private long holdGen;
     private long last = -FRAME_MS;
 
     FramePump(Machine<P> machine, int width, int height) {
@@ -66,7 +70,13 @@ final class FramePump<P> {
 
     /** Whom to send pictures to from now on, or null. Any thread. */
     void listen(FrameListener next) {
-        listener = next;
+        synchronized (attachGen) {
+            boolean was = listening();
+            listener = next;
+            // Only bump when transitioning between detached and listening so detaching
+            // one viewer while another remains active never cancels the live hold wait.
+            if (was != listening()) attachGen.incrementAndGet();
+        }
     }
 
     boolean listening() {
@@ -79,9 +89,13 @@ final class FramePump<P> {
 
     void display(LocalFrameListener next, boolean interactive) {
         this.interactive = interactive;
-        local = next;
+        synchronized (attachGen) {
+            boolean was = listening();
+            local = next;
+            if (was != listening()) attachGen.incrementAndGet();
+        }
         if (next != null) machine.later(0, () -> {
-            if (local == next) machine.repaint();
+            if (local == next && !held) machine.repaint();
         });
     }
 
@@ -128,6 +142,10 @@ final class FramePump<P> {
         version++;
     }
 
+    /** Binds a hold wait (both timeout and async SHOWN callback) to one document and listener generation. */
+    record Hold(long version, long gen) {
+    }
+
     /**
      * The tab shows another document. An engine goes on drawing the old one
      * until the new one has something to show; those pictures would pass for
@@ -138,18 +156,44 @@ final class FramePump<P> {
      */
     long changed(boolean hold) {
         long now = ++version;
-        held = hold && listening();
-        if (held) {
-            machine.later(HOLD_MS, () -> shown(now));
-        }
+        // Hold even while detached so re-attaching after any background navigation
+        // cannot serve pixels from the previous document under the new origin.
+        // Only start the fallback timer once a listener is attached.
+        held = hold;
+        if (held && listening()) armHold();
         return now;
+    }
+
+    /**
+     * If a document change is still waiting for its first paint, arms the fallback
+     * timeout once for this version and listener generation and returns the token
+     * to pass to {@link #shown(Hold)}, or null otherwise. Engine thread.
+     */
+    Hold armHold() {
+        if (!held || !listening()) return null;
+        long now = version;
+        long gen = attachGen.get();
+        if (holdArmed != now || holdGen != gen) {
+            holdArmed = now;
+            holdGen = gen;
+            Hold token = new Hold(now, gen);
+            machine.later(HOLD_MS, () -> shown(token));
+            return token;
+        }
+        return new Hold(now, gen);
+    }
+
+    /** Releases the hold only if the same document and listener generation are still active. */
+    void shown(Hold hold) {
+        if (hold == null || !held || hold.version != version || hold.gen != attachGen.get() || !listening()) return;
+        shown(hold.version);
     }
 
     /** The document that {@link #changed} told of is on display. */
     void shown(long document) {
         if (!held || document != version) return;
         held = false;
-        machine.repaint();
+        if (listening()) machine.repaint();
     }
 
     /** The page was drawn. {@code pixels} copies what is there, and is only asked during this call. */

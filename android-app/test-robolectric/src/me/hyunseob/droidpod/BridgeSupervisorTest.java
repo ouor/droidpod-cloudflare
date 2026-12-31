@@ -1,5 +1,7 @@
 package me.hyunseob.droidpod;
 
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 import static org.robolectric.Shadows.shadowOf;
 
 import android.content.Context;
@@ -17,6 +19,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -111,6 +114,94 @@ public class BridgeSupervisorTest {
         Golden.check("supervisor-launch", log.text());
     }
 
+    private static final String NETWORK_OK = "{\"ok\":true,\"rebound\":true}";
+
+    private static void settleNetwork(Bridge b) throws Exception {
+        b.service.monitorScheduler.schedule(() -> {}, 700, TimeUnit.MILLISECONDS).get(10, TimeUnit.SECONDS);
+    }
+
+    @Test
+    public void sameCellularRouteAfterLoss() throws Exception {
+        ConnectivityManager cm = TestApp.app().getSystemService(ConnectivityManager.class);
+        Network net = cm.getActiveNetwork();
+        NetworkCapabilities caps = ShadowNetworkCapabilities.newInstance();
+        shadowOf(caps).addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
+        shadowOf(caps).addTransportType(NetworkCapabilities.TRANSPORT_CELLULAR);
+        shadowOf(cm).setNetworkCapabilities(net, caps);
+        LinkProperties lp = new LinkProperties();
+        lp.setInterfaceName("rmnet0");
+        lp.setLinkAddresses(List.of(address("10.0.0.8", 32)));
+        shadowOf(cm).setLinkProperties(net, lp);
+        Bridge b = new Bridge(new Transcript()).running(true);
+        try (FakeTsfunnel f = new FakeTsfunnel()) {
+            f.answer("/control/network", 200, NETWORK_OK);
+            b.pushNetwork("available", true);
+            assertTrue(f.takeRequests().contains("\"online\":true"));
+            b.service.supervisor.registerNetworkCallback();
+            ConnectivityManager.NetworkCallback cb = ReflectionHelpers.getField(b.service.supervisor, "networkCallback");
+            cb.onLost(net);
+            cb.onAvailable(net);
+            cb.onCapabilitiesChanged(net, caps);
+            cb.onLinkPropertiesChanged(net, lp);
+            settleNetwork(b);
+            String burst = f.takeRequests();
+            assertEquals(1, burst.lines().count());
+            assertTrue(burst.contains("rmnet0"));
+            shadowOf(caps).addCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+            shadowOf(cm).setNetworkCapabilities(net, caps);
+            cb.onCapabilitiesChanged(net, caps);
+            settleNetwork(b);
+            assertTrue(f.takeRequests().contains("\"validated\":true"));
+
+            // A brief loss of validation need not change the default network
+            // or any address. The final snapshot alone misses the outage.
+            shadowOf(caps).removeCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+            cb.onCapabilitiesChanged(net, caps);
+            shadowOf(caps).addCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+            cb.onCapabilitiesChanged(net, caps);
+            cb.onLinkPropertiesChanged(net, lp);
+            settleNetwork(b);
+            String restored = f.takeRequests();
+            assertEquals(1, restored.lines().count());
+            assertTrue(restored.contains("\"validated\":true"));
+            cb.onCapabilitiesChanged(net, caps);
+            settleNetwork(b);
+            assertEquals("", f.takeRequests());
+
+            cb.onBlockedStatusChanged(net, true);
+            settleNetwork(b);
+            assertTrue(f.takeRequests().contains("\"online\":false"));
+            cb.onBlockedStatusChanged(net, false);
+            settleNetwork(b);
+            assertTrue(f.takeRequests().contains("\"online\":true"));
+        } finally {
+            b.running(false).service.supervisor.unregisterNetworkCallback();
+        }
+    }
+
+    @Test
+    public void retryFailedAndSuppressedRebindsWithoutAnotherCallback() throws Exception {
+        ConnectivityManager cm = TestApp.app().getSystemService(ConnectivityManager.class);
+        NetworkCapabilities caps = ShadowNetworkCapabilities.newInstance();
+        shadowOf(caps).addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
+        shadowOf(cm).setNetworkCapabilities(cm.getActiveNetwork(), caps);
+        Bridge b = new Bridge(new Transcript()).running(true);
+        try (FakeTsfunnel f = new FakeTsfunnel()) {
+            f.answer("/control/network", 502, "{\"ok\":false,\"rebound\":true}");
+            b.pushNetwork("available", true);
+            assertTrue(f.takeRequests().contains("available"));
+            f.answer("/control/network", 200, "{\"ok\":true,\"rebound\":false}");
+            await("retry after 502", () -> f.takeRequests().contains("retry"));
+            f.answer("/control/network", 200, NETWORK_OK);
+            await("retry after cooldown", () -> f.takeRequests().contains("retry"));
+            settleNetwork(b);
+            b.pushNetwork("link_changed", false);
+            assertEquals("", f.takeRequests());
+        } finally {
+            b.running(false).service.supervisor.unregisterNetworkCallback();
+        }
+    }
+
     @Test
     public void networkUpdates() throws Exception {
         ConnectivityManager cm = (ConnectivityManager) TestApp.app().getSystemService(Context.CONNECTIVITY_SERVICE);
@@ -118,7 +209,7 @@ public class BridgeSupervisorTest {
         StringBuilder all = new StringBuilder();
         Bridge b;
         try (FakeTsfunnel tsfunnel = new FakeTsfunnel()) {
-            tsfunnel.answer("/control/network", 200, "{\"ok\":true}");
+            tsfunnel.answer("/control/network", 200, NETWORK_OK);
             Transcript log = new Transcript(tsfunnel);
             b = new Bridge(log);
 
@@ -184,7 +275,7 @@ public class BridgeSupervisorTest {
             all.append(log.text());
         }
         try (FakeTsfunnel tsfunnel = new FakeTsfunnel()) {
-            tsfunnel.answer("/control/network", 200, "{\"ok\":true}");
+            tsfunnel.answer("/control/network", 200, NETWORK_OK);
             Transcript log = new Transcript(tsfunnel);
             log.title("tsfunnel is back: the next change is sent though nothing changed, the one after it is not");
             b.pushNetwork("link_changed", false);
@@ -199,6 +290,7 @@ public class BridgeSupervisorTest {
             log.effects();
             all.append(log.text());
         }
+        b.running(false).service.supervisor.unregisterNetworkCallback();
         Golden.check("supervisor-network", all.toString());
     }
 

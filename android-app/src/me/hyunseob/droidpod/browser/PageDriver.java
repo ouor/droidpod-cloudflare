@@ -119,8 +119,10 @@ final class PageDriver {
 
     Snapshot snapshot(Mode mode, int maxNodes, Op op) throws BrowserException {
         try {
-            Reader reader = new Reader(layout(op), maxNodes, op);
-            reader.read(0, new double[] {0, 0, mode.width, mode.height}, 0, 0, 0);
+            List<Layout> documents = layout(op);
+            Viewport view = viewport(mode, op);
+            Reader reader = new Reader(documents, maxNodes, op);
+            reader.read(0, view.visible(), 0, 0, 0);
             return new Snapshot(reader.out, reader.truncated);
         } finally {
             release(op);
@@ -184,9 +186,17 @@ final class PageDriver {
 
     /** Whether the page has been laid out for a viewport of this size. */
     boolean fits(Mode mode, Op op) throws BrowserException {
-        JSONObject metrics = need(call("Page.getLayoutMetrics", params(), false, op)).optJSONObject("cssLayoutViewport");
+        JSONObject metrics = need(call("Page.getLayoutMetrics", params(), false, op));
+        JSONObject visual = metrics.optJSONObject("cssVisualViewport");
+        int width;
+        if (visual != null && visual.optDouble("scale", 0) > 0 && visual.optDouble("clientWidth", 0) > 0) {
+            // Unscaled mobile pages lay out wider than mode.width and shrink via page scale.
+            width = (int) Math.round(visual.optDouble("clientWidth") * visual.optDouble("scale"));
+        } else {
+            JSONObject layout = metrics.optJSONObject("cssLayoutViewport");
+            width = layout == null ? 0 : layout.optInt("clientWidth");
+        }
         // A scroll bar may take some of the width.
-        int width = metrics == null ? 0 : metrics.optInt("clientWidth");
         return width <= mode.width && width > mode.width - 25;
     }
 
@@ -203,13 +213,18 @@ final class PageDriver {
             call("DOM.scrollIntoViewIfNeeded", params("objectId", boxed), false, op);
             List<double[]> places = settled(boxed, op);
             if (places.isEmpty()) throw refused("not_visible");
+            Viewport view = viewport(mode, op);
             boolean inView = false;
-            for (int[] point : points(places, mode)) {
+            for (int[] point : points(places, view.clickArea())) {
                 inView = true;
-                if (!hits(e, target, point, op)) continue;
+                int clickX = view.clickX(point[0], mode);
+                int clickY = view.clickY(point[1], mode);
+                // Hit-test the exact CSS coordinate that the rounded OSR viewport pixel maps back to.
+                int[] actual = {view.hitCssX(clickX), view.hitCssY(clickY)};
+                if (!hits(e, target, actual, view, op)) continue;
                 // The layout or the node may have changed while this was found out.
                 if (!same(e, op)) throw stale();
-                hand.click(point[0], point[1], op);
+                hand.click(clickX, clickY, op);
                 return;
             }
             throw refused(inView ? "obscured" : "not_visible");
@@ -1123,13 +1138,72 @@ final class PageDriver {
         return call("Page.createIsolatedWorld", params("frameId", frame, "worldName", WORLD), false, op);
     }
 
+    /**
+     * What of the document the screen shows, and how CSS coordinates map to OSR viewport pixels.
+     *
+     * <p>{@code DOMSnapshot.captureSnapshot} returns document bounds (shifted by layout scroll to
+     * layout-viewport coordinates, where the visible area starts at {@code (offsetX, offsetY)}).
+     * {@code DOM.getContentQuads} already accounts for visual-viewport pan, so its quads live in
+     * {@code (0, 0)..(width, height)} and convert to document coordinates via {@code (visualPageX, visualPageY)}.
+     */
+    private record Viewport(double visualPageX, double visualPageY, double offsetX, double offsetY,
+                            double width, double height, double scale) {
+        double[] visible() {
+            return new double[] {offsetX, offsetY, offsetX + width, offsetY + height};
+        }
+
+        double[] clickArea() {
+            return new double[] {0, 0, width, height};
+        }
+
+        int clickX(int visualCssX, Mode mode) {
+            if (scale == 1) return visualCssX;
+            return Math.max(0, Math.min(mode.width - 1, (int) Math.round(visualCssX * scale)));
+        }
+
+        int clickY(int visualCssY, Mode mode) {
+            if (scale == 1) return visualCssY;
+            return Math.max(0, Math.min(mode.height - 1, (int) Math.round(visualCssY * scale)));
+        }
+
+        int hitCssX(int clickX) {
+            return scale == 1 ? clickX : (int) Math.round(clickX / scale);
+        }
+
+        int hitCssY(int clickY) {
+            return scale == 1 ? clickY : (int) Math.round(clickY / scale);
+        }
+    }
+
+    private Viewport viewport(Mode mode, Op op) throws BrowserException {
+        JSONObject metrics = need(call("Page.getLayoutMetrics", params(), false, op));
+        JSONObject layout = metrics.optJSONObject("cssLayoutViewport");
+        if (layout == null) throw changed();
+        JSONObject visual = metrics.optJSONObject("cssVisualViewport");
+        double scale = visual == null ? 0 : visual.optDouble("scale", 0);
+        double width = visual == null ? 0 : visual.optDouble("clientWidth", 0);
+        double height = visual == null ? 0 : visual.optDouble("clientHeight", 0);
+        if (!(scale > 0) || !(width > 0) || !(height > 0)) {
+            return new Viewport(layout.optDouble("pageX", 0), layout.optDouble("pageY", 0),
+                    0, 0, mode.width, mode.height, 1);
+        }
+        double offsetX = visual.optDouble("offsetX", 0);
+        double offsetY = visual.optDouble("offsetY", 0);
+        double visualPageX = visual.has("pageX") ? visual.optDouble("pageX", 0)
+                : layout.optDouble("pageX", 0) + offsetX;
+        double visualPageY = visual.has("pageY") ? visual.optDouble("pageY", 0)
+                : layout.optDouble("pageY", 0) + offsetY;
+        return new Viewport(visualPageX, visualPageY, offsetX, offsetY, width, height, scale);
+    }
+
     /** Whether a click at a point reaches the element, and nothing else that acts on it first. */
-    private boolean hits(Element e, String target, int[] point, Op op) throws BrowserException {
-        // Asked in the document's coordinates, unlike boxes and clicks, which are the viewport's.
-        JSONObject at = need(call("Page.getLayoutMetrics", params(), false, op)).optJSONObject("cssLayoutViewport");
-        if (at == null) throw changed();
-        JSONObject hit = call("DOM.getNodeForLocation", params("x", point[0] + at.optInt("pageX"),
-                "y", point[1] + at.optInt("pageY"), "ignorePointerEventsNone", true), false, op);
+    private boolean hits(Element e, String target, int[] point, Viewport view, Op op) throws BrowserException {
+        // Asked in the document's CSS coordinates, while honoring CSS pointer-events: none
+        // (ignorePointerEventsNone=true would include transparent pass-through overlays).
+        JSONObject hit = call("DOM.getNodeForLocation", params(
+                "x", point[0] + (int) Math.round(view.visualPageX),
+                "y", point[1] + (int) Math.round(view.visualPageY),
+                "ignorePointerEventsNone", false), false, op);
         int dom = hit == null ? 0 : hit.optInt("backendNodeId");
         if (dom == 0) return false;
         if (dom == e.dom) return true;
@@ -1173,10 +1247,9 @@ final class PageDriver {
     }
 
     /** Where to try a click: the middle first, then around it, in the first few boxes. */
-    private static List<int[]> points(List<double[]> places, Mode mode) {
+    private static List<int[]> points(List<double[]> places, double[] view) {
         double[][] spots = {{.5, .5}, {.25, .5}, {.75, .5}, {.5, .25}, {.5, .75}, {.1, .5}, {.9, .5}};
         List<int[]> points = new ArrayList<>();
-        double[] view = {0, 0, mode.width, mode.height};
         for (int i = 0; i < Math.min(3, places.size()); i++) {
             double[] box = intersect(places.get(i), view);
             if (empty(box)) continue;
@@ -1507,10 +1580,11 @@ final class PageDriver {
             let within = false;
             for (let n = up(e); n && !within; n = up(n)) within = n.isContentEditable || typed(n) && !native(n);
             const fields = 'input:not([type=checkbox],[type=radio],[type=button],[type=submit],[type=reset],[type=image],'
-                + '[type=hidden]),textarea,select,[contenteditable],[role=textbox],[role=searchbox],[role=combobox],[role=spinbutton]';
+                + '[type=hidden]),textarea,select,[role=textbox],[role=searchbox],[role=combobox],[role=spinbutton]';
             let repeats = false;
             const text = plain(e, t => tells(t.data, t) && (repeats = true));
-            return {inside: within, holds: repeats || !!e.querySelector(fields), tells: tells(name),
+            const editableChild = [...e.querySelectorAll('[contenteditable]')].some(m => m.isContentEditable);
+            return {inside: within, holds: repeats || !!e.querySelector(fields) || editableChild, tells: tells(name),
                 text: tells(text) ? '' : text};
             }""";
 
@@ -1558,13 +1632,45 @@ final class PageDriver {
             }""";
 
     private static final String REACHES = "function(hit) {" + SELF + """
-            const acts = 'a[href],button,input,select,textarea,summary,[role=button],[role=link],[contenteditable]';
-            const up = n => n.assignedSlot || n.parentNode || n.host;
-            for (let n = hit; n; n = up(n)) {
+            const acts = 'a[href],button,input,select,textarea,summary';
+            const roles = new Set(['button','link','checkbox','radio','switch','tab','menuitem',
+                'menuitemcheckbox','menuitemradio','option','treeitem','combobox','listbox',
+                'slider','spinbutton','textbox','searchbox']);
+            const hasRole = n => (n.getAttribute('role') || '').trim().toLowerCase().split(/\\s+/).some(r => roles.has(r));
+            // Only real CSSPseudoElement objects have .element; HTMLFormElement can expose
+            // a named child control as form.element, which would otherwise cycle.
+            const pseudo = n => typeof CSSPseudoElement !== 'undefined' && n instanceof CSSPseudoElement
+                || !!n && n.nodeType === undefined && n.element && n.element.nodeType === 1;
+            const up = n => pseudo(n) ? n.element : (n.assignedSlot || n.parentNode || n.host);
+            const editingHost = n => n.isContentEditable && !(n.parentElement && n.parentElement.isContentEditable);
+            const interactive = n => editingHost(n) || n.matches(acts) || hasRole(n);
+            for (let n = hit, steps = 0; n && steps < 512; n = up(n), steps++) {
               if (n === e) return {reaches: true};
               if (n.nodeType !== 1) continue;
               if (n.localName === 'label' && n.control === e) return {reaches: true};
-              if (n.matches(acts)) return {reaches: false};
+              if (interactive(n)) return {reaches: false};
+            }
+            // A non-interactive label with pointer-events: none cannot receive direct clicks
+            // itself; clicks at its box always pass through to its clickable cursor: pointer wrapper.
+            if (!pseudo(hit) && hit && hit.nodeType === 1 && hit !== document.body && hit !== document.documentElement
+                && getComputedStyle(e).pointerEvents === 'none'
+                && !e.isContentEditable && !e.matches(acts) && !hasRole(e)
+                && !e.hasAttribute('onclick') && !e.matches('[tabindex]:not([tabindex="-1"])')) {
+              const er = e.getBoundingClientRect();
+              for (let n = up(e), steps = 0; n && steps < 512; n = up(n), steps++) {
+                if (n.nodeType !== 1) continue;
+                const s = getComputedStyle(n);
+                if (/hidden|clip|scroll|auto/.test(s.overflowX + ' ' + s.overflowY)) {
+                  const ar = n.getBoundingClientRect();
+                  if (er.right <= ar.left || er.left >= ar.right || er.bottom <= ar.top || er.top >= ar.bottom) {
+                    return {reaches: false};
+                  }
+                }
+                if (n === hit) return {reaches: s.cursor === 'pointer' && !n.isContentEditable && !n.matches(acts) && !hasRole(n)};
+                if (interactive(n) || n.hasAttribute('onclick') || n.matches('[tabindex]:not([tabindex="-1"])')) {
+                  return {reaches: false};
+                }
+              }
             }
             return {reaches: false};
             }""";
@@ -1612,10 +1718,14 @@ final class PageDriver {
     private static final String POINT = """
             const point = (node, view) => {
               if (view !== view.top) return {};
+              const vv = view.visualViewport;
+              const scale = vv && vv.scale > 0 ? vv.scale : 1;
+              const ox = vv ? vv.offsetLeft : 0, oy = vv ? vv.offsetTop : 0;
+              const vw = vv ? vv.width : view.innerWidth, vh = vv ? vv.height : view.innerHeight;
               const r = node && node.getBoundingClientRect();
-              const x = r ? (Math.max(0, r.left) + Math.min(view.innerWidth, r.right)) / 2 : view.innerWidth / 2;
-              const y = r ? (Math.max(0, r.top) + Math.min(view.innerHeight, r.bottom)) / 2 : view.innerHeight / 2;
-              return {x: Math.floor(x), y: Math.floor(y)};
+              const x = r ? (Math.max(ox, r.left) + Math.min(ox + vw, r.right)) / 2 : ox + vw / 2;
+              const y = r ? (Math.max(oy, r.top) + Math.min(oy + vh, r.bottom)) / 2 : oy + vh / 2;
+              return {x: Math.floor((x - ox) * scale), y: Math.floor((y - oy) * scale)};
             };
             """;
 
@@ -1659,16 +1769,17 @@ final class PageDriver {
 
     // What a field held stays in the helper world, on its own view of the element.
     private static final String HELD = """
-            const held = () => 'value' in e ? e.value : e.textContent;
+            const textControl = n => n.localName === 'input' || n.localName === 'textarea';
+            const held = () => textControl(e) ? e.value : e.textContent;
             """;
 
     private static final String FOCUS = "function() {" + SELF + HELD + POINT + """
             let host = e;
-            while ('value' in e === false && host.parentElement && host.parentElement.isContentEditable) {
+            while (!textControl(e) && host.parentElement && host.parentElement.isContentEditable) {
               host = host.parentElement;
             }
             host.focus();
-            if ('value' in e) {
+            if (textControl(e)) {
               e.select();
             } else {
               const range = document.createRange();

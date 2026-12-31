@@ -2,6 +2,7 @@
   "valid": {
     "run": [
       {"target":"phone","code":"return phone.read()"},
+      {"target":"phone","code":"return phone.click({x:90,y:130,raw:true})"},
       {"target":"phone","code":"return phone.notifications()"},
       {"target":"phone","code":"return phone.notificationAction({action_key:args.key})","args":{"key":"button-key"}},
       {"target":"phone","code":"return phone.clipboard('write',{text:'Hello'})"},

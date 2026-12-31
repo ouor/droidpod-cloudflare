@@ -38,6 +38,7 @@ func contractRows(t *testing.T, name string, fields int) [][]string {
 }
 
 func TestToolActionsMatchTheContract(t *testing.T) {
+	app := App{backgroundReplies: true}
 	screens := map[string]screenUse{"none": screenNone, "read": screenRead, "control": screenControl}
 	inputs := map[string]bool{"yes": true, "no": false}
 	listed := map[string]bool{}
@@ -50,6 +51,9 @@ func TestToolActionsMatchTheContract(t *testing.T) {
 			continue
 		}
 		if method, ok := strings.CutPrefix(tool, "phone."); ok {
+			if app.needsPhoneScreen(action) != (screen != screenNone) {
+				t.Errorf("%s: script screen lease disagrees with contract %q", tool, row[3])
+			}
 			found := false
 			for _, op := range operations {
 				if op.receiver == "phone" && op.name == method && op.action == action && op.control == input {

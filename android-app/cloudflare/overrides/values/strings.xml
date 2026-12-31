@@ -21,6 +21,8 @@
     <string name="status_serving_funnel">Serving MCP over Cloudflare Tunnel.</string>
     <string name="status_ts_reconnecting">Cloudflare Tunnel connection interrupted. Reconnecting…</string>
     <string name="diag_check">Check public address</string>
+    <string name="diag_note">The check calls this phone’s own HTTPS service through each public address of Cloudflare. It cannot confirm access from other networks or MCP sign-in. TLS counts include checks. Copy puts the report below on your clipboard. Nothing is sent automatically.</string>
+    <string name="diag_partial">Partial outage · This phone answered through some Cloudflare addresses but not others</string>
     <string name="diag_ts_error">Tunnel error</string>
     <string name="diag_joined">Public address found</string>
     <string name="diag_ts_offline">Tunnel offline</string>

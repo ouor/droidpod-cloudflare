@@ -336,6 +336,9 @@ public class NotificationBridgeService extends NotificationListenerService {
             if (act == null) continue;
             RemoteInput[] inputs = act.getRemoteInputs();
             if (inputs == null || inputs.length == 0 || act.actionIntent == null) continue;
+            // Android 12+ advertises background replies to tsfunnel. Check both
+            // when recording the post and when resolving the live reply key.
+            if (Build.VERSION.SDK_INT >= 31 && act.actionIntent.isActivity()) continue;
             Bundle extras = notif.extras;
             String title = charSeq(extras.getCharSequence(Notification.EXTRA_TITLE));
             String room = charSeq(extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE));

@@ -141,9 +141,9 @@
     <string name="action_copy_first_prompt">첫 프롬프트 복사</string>
     <string name="action_copy_setup_prompt">설정 프롬프트 복사</string>
     <string name="clipboard_agent_prompt">에이전트 프롬프트</string>
-    <string name="prompt_setup_funnel">Streamable HTTP와 OAuth를 사용해 %1$s의 DroidPod로 내 Android 폰을 연결해 줘(가이드: https://hyunseob.github.io/droidpod/agent-setup.md). MCP 커넥터 메뉴가 없거나 실패해도 거기서 멈추지 말고, 네 쉘·터미널이나 HTTP 도구(curl, Python 등)로 직접 HTTPS 요청을 보내고 토큰을 채팅·로그에 노출하지 않은 채 작업 공간 파일에 비공개로 저장할 수 있는지 확인해 줘. 가능하다면 RFC 8628 Device Flow(urn:ietf:params:oauth:grant-type:device_code로 등록하고 localhost 콜백 없이 droidpod 범위로 요청한 뒤 요청 코드와 인증 링크를 보여주고 승인을 폴링)로 직접 MCP를 호출해 연결해 줘. 두 방법 모두 안 될 때만 커넥터 설정 방법을 안내하고 어느 단계에서 막혔는지 알려 줘. 페어링 코드는 DroidPod 승인 페이지에만 직접 입력할게. 인증이 끝나면 status를 호출해서 설정 문제를 알려 줘. status가 성공하고 스킬을 지원한다면 선택 사항인 DroidPod 스킬(https://raw.githubusercontent.com/HyunSeob/droidpod/main/SKILL.md) 설치를 한 번만 제안해 줘. 내가 명시적으로 동의한 뒤에만 설치해 줘.</string>
-    <string name="prompt_setup_tailnet">Streamable HTTP와 OAuth를 사용해 %1$s의 DroidPod로 내 Android 폰을 연결해 줘(가이드: https://hyunseob.github.io/droidpod/agent-setup.md). MCP 클라이언트는 내 tailnet 안에 있어야 해. MCP 커넥터 메뉴가 없거나 실패해도 거기서 멈추지 말고, 네 쉘·터미널이나 HTTP 도구(curl, Python 등)로 직접 HTTPS 요청을 보내고 토큰을 채팅·로그에 노출하지 않은 채 작업 공간 파일에 비공개로 저장할 수 있는지 확인해 줘. 가능하다면 RFC 8628 Device Flow(urn:ietf:params:oauth:grant-type:device_code로 등록하고 localhost 콜백 없이 droidpod 범위로 요청한 뒤 요청 코드와 인증 링크를 보여주고 승인을 폴링)로 직접 MCP를 호출해 연결해 줘. 두 방법 모두 안 될 때만 커넥터 설정 방법을 안내하고 어느 단계에서 막혔는지 알려 줘. 페어링 코드는 DroidPod 승인 페이지에만 직접 입력할게. 인증이 끝나면 status를 호출해서 설정 문제를 알려 줘. status가 성공하고 스킬을 지원한다면 선택 사항인 DroidPod 스킬(https://raw.githubusercontent.com/HyunSeob/droidpod/main/SKILL.md) 설치를 한 번만 제안해 줘. 내가 명시적으로 동의한 뒤에만 설치해 줘.</string>
-    <string name="prompt_first">status를 호출해서 내 Android 폰 상태를 확인해 줘. status가 성공하고 스킬을 지원한다면 선택 사항인 DroidPod 스킬(https://raw.githubusercontent.com/HyunSeob/droidpod/main/SKILL.md) 설치를 한 번만 제안해 줘. 내가 명시적으로 동의한 뒤에만 설치해 줘. 내 목표에 맞춰 이 폰으로 할 수 있는 유용한 작업 3가지를 제안하고, 계산기 데모도 권해 줘. 내가 고를 때까지 기다려 줘.</string>
+    <string name="prompt_setup_funnel">내 Android 기기에서 실행 중인 DroidPod(%1$s, MCP Streamable HTTP · OAuth 2.0)에 연결해 줘. 내장 원격 MCP 커넥터가 있으면 먼저 사용해 줘. 커넥터가 없거나 사용할 수 없는 환경이라면, 아웃바운드 HTTPS 요청(curl, Python 등)과 비공개 로컬 토큰 저장(채팅·로그에 출력하지 않는 작업 공간 파일)이 허용되는 경우에 한해 표준 OAuth 2.0 Device Flow(RFC 8414 /.well-known/oauth-authorization-server 조회, RFC 7591로 urn:ietf:params:oauth:grant-type:device_code 및 token_endpoint_auth_method none 등록, RFC 8628 디바이스 인증 — localhost 콜백 없이 scope 생략, 페어링 시 단일 droidpod 권한 발급 — 모든 OAuth 엔드포인트와 인증 링크의 동일 HTTPS 출처를 확인하고 인증 정보 전송 시 리디렉션을 따르지 말며, user_code와 인증 링크를 보여 준 뒤 토큰 엔드포인트를 폴링해 /mcp 호출)로 직접 연결해 줘. HTTPS 출처를 확인한 뒤 페어링 코드는 DroidPod 승인 페이지에만 직접 입력할게. 어느 경로로든 연결이 완료되면 status를 호출해서 설정 문제를 알려 줘. 두 방법 모두 허용되지 않으면 어느 단계에서 멈췄는지 알려 주고 커넥터 설정 방법을 안내해 줘.</string>
+    <string name="prompt_setup_tailnet">내 Android 기기에서 실행 중인 DroidPod(%1$s, MCP Streamable HTTP · OAuth 2.0)에 연결해 줘. MCP 클라이언트는 내 tailnet 안에 있어야 해. 내장 원격 MCP 커넥터가 있으면 먼저 사용해 줘. 커넥터가 없거나 사용할 수 없는 환경이라면, 아웃바운드 HTTPS 요청(curl, Python 등)과 비공개 로컬 토큰 저장(채팅·로그에 출력하지 않는 작업 공간 파일)이 허용되는 경우에 한해 표준 OAuth 2.0 Device Flow(RFC 8414 /.well-known/oauth-authorization-server 조회, RFC 7591로 urn:ietf:params:oauth:grant-type:device_code 및 token_endpoint_auth_method none 등록, RFC 8628 디바이스 인증 — localhost 콜백 없이 scope 생략, 페어링 시 단일 droidpod 권한 발급 — 모든 OAuth 엔드포인트와 인증 링크의 동일 HTTPS 출처를 확인하고 인증 정보 전송 시 리디렉션을 따르지 말며, user_code와 인증 링크를 보여 준 뒤 토큰 엔드포인트를 폴링해 /mcp 호출)로 직접 연결해 줘. HTTPS 출처를 확인한 뒤 페어링 코드는 DroidPod 승인 페이지에만 직접 입력할게. 어느 경로로든 연결이 완료되면 status를 호출해서 설정 문제를 알려 줘. 두 방법 모두 허용되지 않으면 어느 단계에서 멈췄는지 알려 주고 커넥터 설정 방법을 안내해 줘.</string>
+    <string name="prompt_first">status를 호출해서 내 Android 폰 상태를 확인해 줘. 내 목표에 맞춰 이 폰으로 할 수 있는 유용한 작업 3가지를 제안하고, 계산기 데모도 권해 줘. 내가 고를 때까지 기다려 줘.</string>
 
     <!-- Home Access & Protection Card -->
     <string name="access_card_title">접근 및 보호</string>
@@ -489,7 +489,7 @@
     <string name="diag_copy">진단 정보 복사</string>
     <string name="diag_check">Public Funnel 자가진단</string>
     <string name="diag_checking">확인 중…</string>
-    <string name="diag_note">이 휴대폰에서 자체 HTTPS 서비스에 연결합니다. 다른 네트워크에서의 접속이나 MCP 인증 성공 여부는 알 수 없습니다. TLS 횟수에는 자가진단도 포함됩니다. 복사를 누르면 아래 내용만 클립보드에 저장되며 자동 전송되지 않습니다.</string>
+    <string name="diag_note">이 휴대폰에서 Funnel의 공개 주소마다 자체 HTTPS 서비스에 연결합니다. 다른 네트워크에서의 접속이나 MCP 인증 성공 여부는 알 수 없습니다. TLS 횟수에는 자가진단도 포함됩니다. 복사를 누르면 아래 내용만 클립보드에 저장되며 자동 전송되지 않습니다.</string>
     <string name="diag_private">Tailnet 전용 모드에서는 공개 연결을 검사하지 않습니다. 복사를 누르면 아래 내용만 클립보드에 저장되며 자동 전송되지 않습니다.</string>
     <string name="diag_local">%1$s · 일시중지 %2$s\n서비스 실행 중 %3$s\ntsfunnel 시작 %4$s\nRPC 수신 대기 %5$s · 마지막 RPC %6$s</string>
     <string name="diag_rpc_slow">최근 느린 RPC · %1$s · %2$s · %3$d ms · 단계 %4$s · 루트 없음 %5$d · 누적 예산 초과 %6$d회</string>
@@ -534,6 +534,7 @@
     <string name="diag_crash">비정상 종료</string>
     <string name="diag_anr">앱 응답 없음</string>
     <string name="diag_success">이 휴대폰에서 HTTPS 응답 확인</string>
+    <string name="diag_partial">Funnel 일부 장애 · 일부 Tailscale 인그레스로는 이 휴대폰이 응답했지만 나머지는 실패</string>
     <string name="diag_dns">DNS 조회 실패</string>
     <string name="diag_tcp">TCP 연결 실패 또는 비공개 주소</string>
     <string name="diag_tls">TLS 핸드셰이크 실패</string>
@@ -546,6 +547,8 @@
     <string name="diag_expired">키 만료</string>
     <string name="diag_login">로그인 필요</string>
     <string name="diag_milestones">시작 후 경과 · TCP %1$s · TLS %2$s</string>
+    <string name="diag_ingress">%1$s 인그레스 · %3$d개 중 %2$d개 응답 · 실패 단계 TCP %4$d, TLS %5$d, HTTP %6$d</string>
+    <string name="diag_ingress_unreachable">%1$s 인그레스 · TCP 연결 안 됨(%2$d개 시도) · 장애로 집계하지 않음</string>
     <string name="diag_control_lost">로컬 제어 실패</string>
     <string name="diag_control_back">로컬 제어 응답</string>
     <string name="diag_joined">Tailscale 연결됨</string>
